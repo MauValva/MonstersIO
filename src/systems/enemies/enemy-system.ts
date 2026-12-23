@@ -230,13 +230,13 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       if (visuals.cloudTextures) {
         const cloudTexture = visuals.cloudTextures[i] ?? deps.playerCloudTexture;
         enemy.cloud.texture = cloudTexture;
-        enemy.cloud.visible = Boolean(visuals.cloudTextures[i]);
       } else {
         enemy.cloud.texture = deps.playerCloudTexture;
-        enemy.cloud.visible = !Boolean(visuals.hideCloud);
       }
       enemy.cloud.y = ENEMY_CLOUD_Y;
-      enemy.art.y = enemy.cloud.visible ? ENEMY_WITH_CLOUD_Y : ENEMY_WITHOUT_CLOUD_Y;
+      const showCloud = visuals.cloudTextures ? Boolean(visuals.cloudTextures[i]) : !visuals.hideCloud;
+      enemy.art.y = showCloud ? ENEMY_WITH_CLOUD_Y : ENEMY_WITHOUT_CLOUD_Y;
+      enemy.view.setLegacyCloudVisible(showCloud);
       const nestArt = nestSprites[i];
       if (nestArt) {
         nestArt.texture = visuals.enemyNestFrames[i % visuals.enemyNestFrames.length];

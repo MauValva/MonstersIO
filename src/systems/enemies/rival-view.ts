@@ -1,14 +1,15 @@
 import type { Container, Graphics, Sprite } from "pixi.js";
 import { getRivalArtDirectory, PLAYER_BEE_EVOLUTIONS } from "../../assets";
 import { getRivalArtStages, type RivalStage } from "../../config/rival-stages";
-import { RIVAL_STAGE_EVOLUTIONS } from "../../config/world-creatures";
+import { ANIMATED_RIVAL_WORLDS, RIVAL_STAGE_EVOLUTIONS, type Creature } from "../../config/world-creatures";
 import {
   createAnimatedCreature, forgetAnimatedCreatureResource, loadAnimatedCreature,
 } from "../creatures/animated-creature";
 import { getRivalCast } from "../creatures/rival-cast";
 
-const GRASS_WORLD = "grass-world";
-const grassCast = getRivalCast(GRASS_WORLD);
+const animatedCasts = new Map<string, readonly Creature[]>(
+  ANIMATED_RIVAL_WORLDS.map((world) => [world, getRivalCast(world)]),
+);
 const KING_ART_SCALE = 1.1;
 // Anchor the upright crown just above the lion's head, in units of its nominal size.
 const KING_HEAD_OFFSET = 0.28;
@@ -16,6 +17,7 @@ const KING_CROWN_LIFT = 0.16;
 
 type RivalArt = { container: Container; art: Sprite; cloud: Sprite; crown: Graphics };
 type AnimatedView = ReturnType<typeof createAnimatedCreature>;
+type RivalRequest = { world: string; stage: RivalStage; directory: string; evolutions: number[] };
 type ResourceCache = {
   load: typeof loadAnimatedCreature;
   forget: typeof forgetAnimatedCreatureResource;
@@ -26,16 +28,12 @@ export function createRivalView(
   index: number,
   resources: ResourceCache = { load: loadAnimatedCreature, forget: forgetAnimatedCreatureResource },
 ) {
-  const creature = grassCast[index];
-  const directory = getRivalArtDirectory(creature);
   const artStages = getRivalArtStages(index);
   const motion = { heading: 0, turn: 0 };
-  let stage: RivalStage | undefined;
-  let requestId = 0;
+  let request: RivalRequest | undefined;
   let view: AnimatedView | undefined;
   let showLegacyCloud = cloud.visible;
   let kingSize = 0;
-  let cached: number[] = [];
 
   function positionCrown() {
     const dx = Math.sin(motion.heading) * kingSize * KING_HEAD_OFFSET;
@@ -63,54 +61,58 @@ export function createRivalView(
     cloud.visible = showLegacyCloud;
   }
 
-  function retain(evolutions: number[]) {
-    for (const evolution of cached) {
-      if (!evolutions.includes(evolution)) resources.forget(directory, evolution);
+  function retain(next?: RivalRequest) {
+    if (!request) return;
+    for (const evolution of request.evolutions) {
+      if (request.directory !== next?.directory || !next.evolutions.includes(evolution)) {
+        resources.forget(request.directory, evolution);
+      }
     }
-    cached = evolutions;
   }
 
-  async function show(currentStage: RivalStage, evolution: number, id: number) {
+  async function show(current: RivalRequest) {
+    const { directory, stage, evolutions: [evolution] } = current;
     const resource = await resources.load(directory, evolution);
-    if (!resource || id !== requestId) return;
+    if (!resource || current !== request) return;
     view = createAnimatedCreature(resource, motion);
     kingSize = resource.data.size * KING_ART_SCALE;
     container.addChildAt(view.container, container.getChildIndex(crown));
-    showLegacyCloud = cloud.visible;
     art.visible = false;
     cloud.visible = false;
-    syncScale(currentStage);
+    syncScale(stage);
   }
 
   function reset() {
-    requestId += 1;
-    stage = undefined;
     clearView();
-    retain([]);
+    retain();
+    request = undefined;
     motion.heading = 0;
     motion.turn = 0;
   }
 
   function refresh(world: string | undefined, currentStage: RivalStage) {
+    if (request?.world === world && request?.stage === currentStage) return;
     const stageIndex = artStages.indexOf(currentStage);
-    if (world !== GRASS_WORLD || !creature || stageIndex < 0) {
-      if (stage !== undefined) {
+    const creature = world === undefined ? undefined : animatedCasts.get(world)?.[index];
+    if (world === undefined || !creature || stageIndex < 0) {
+      if (request) {
         reset();
         syncScale(currentStage);
       }
       return;
     }
-    if (stage === currentStage) return;
-    stage = currentStage;
-    requestId += 1;
+    if (request && request.world !== world) reset();
     clearView();
     syncScale(currentStage);
 
+    const directory = getRivalArtDirectory(creature);
     const evolution = RIVAL_STAGE_EVOLUTIONS[currentStage];
     const nextStage = artStages[stageIndex + 1];
     const next = nextStage ? RIVAL_STAGE_EVOLUTIONS[nextStage] : undefined;
-    retain(next === undefined ? [evolution] : [evolution, next]);
-    void show(currentStage, evolution, requestId).catch((error: unknown) => {
+    const current = { world, stage: currentStage, directory, evolutions: next === undefined ? [evolution] : [evolution, next] };
+    retain(current);
+    request = current;
+    void show(current).catch((error: unknown) => {
       console.error(`Failed to create rival ${creature} evolution ${evolution}`, error);
     });
     if (next !== undefined) void resources.load(directory, next);
@@ -120,13 +122,17 @@ export function createRivalView(
     refresh,
     reset,
     syncScale,
+    setLegacyCloudVisible(visible: boolean) {
+      showLegacyCloud = visible;
+      cloud.visible = !view && visible;
+    },
     update(dt: number, dx: number, dy: number) {
       view?.update(dt, dx, dy);
-      if (view && stage === "king") positionCrown();
+      if (view && request?.stage === "king") positionCrown();
     },
     getShadow(first: number, last: number) {
-      if (!view || stage === undefined) return;
-      const progress = (RIVAL_STAGE_EVOLUTIONS[stage] - 1) / (PLAYER_BEE_EVOLUTIONS - 1);
+      if (!view || !request) return;
+      const progress = (RIVAL_STAGE_EVOLUTIONS[request.stage] - 1) / (PLAYER_BEE_EVOLUTIONS - 1);
       return view.getShadow(first + (last - first) * progress);
     },
   };

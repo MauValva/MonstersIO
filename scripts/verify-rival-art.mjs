@@ -13,7 +13,8 @@ registerHooks({
   },
 });
 const { createRivalView } = await import("../src/systems/enemies/rival-view.ts");
-const { RIVAL_ART_ASSETS } = await import("../src/assets.ts");
+const { PLAYER_BEE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
+const { default: viteConfig } = await import("../vite.config.ts");
 const { decodeCreatureData } = await import("../src/systems/creatures/creature-data.ts");
 const { createActorShadows } = await import("../src/world/actor-shadows.ts");
 // Exercise shadow ownership without a renderer or a browser.
@@ -21,6 +22,7 @@ DOMAdapter.set({ ...DOMAdapter.get(), createCanvas: () => ({ getContext: () => n
 
 const grass = "grass-world";
 const water = "water-world";
+const desert = "desert-world";
 const expected = [["hatchling", 2], ["adult", 5], ["boss", 8], ["king", 9]];
 const world = new Container();
 
@@ -35,17 +37,18 @@ function makeRival(index) {
   const cache = new Map();
   const view = createRivalView({ container, art, cloud, crown }, index, {
     load(directory, evolution) {
-      if (cache.has(evolution)) return cache.get(evolution);
+      const key = `${directory}/evo${evolution}`;
+      if (cache.has(key)) return cache.get(key);
       const result = Promise.withResolvers();
       requests.push({ directory, evolution, resolve: result.resolve });
-      cache.set(evolution, result.promise);
+      cache.set(key, result.promise);
       return result.promise;
     },
-    forget(_directory, evolution) {
-      cache.delete(evolution);
+    forget(directory, evolution) {
+      cache.delete(`${directory}/evo${evolution}`);
     },
   });
-  return { view, art, cloud, crown, container, requests };
+  return { view, art, cloud, crown, container, requests, cache };
 }
 
 async function complete(request, succeeds = true) {
@@ -92,27 +95,45 @@ assert.notEqual(lion.view.getShadow(0, 1).source.rotation, 0, "the view turns to
 assert.equal(lion.crown.rotation, 0, "the crown stays upright");
 
 const rhino = makeRival(1);
-rhino.cloud.visible = false;
-rhino.view.refresh(water, "boss");
+rhino.view.setLegacyCloudVisible(false);
+rhino.view.refresh(desert, "boss");
 assert.equal(rhino.requests.length, 0);
 assert.equal(rhino.cloud.visible, false);
 for (const [stage] of expected.slice(0, -1)) rhino.view.refresh(grass, stage);
 assert.deepEqual(rhino.requests.map(({ directory, evolution }) => [directory, evolution]),
   [2, 5, 8].map((evolution) => ["./assets/creatures/rinoceronte", evolution]));
 await complete(rhino.requests.at(-1));
-const requestedFiles = [...lion.requests, ...rhino.requests].flatMap(({ directory, evolution }) =>
+const axolotl = makeRival(0);
+const bee = makeRival(1);
+for (const [stage] of expected) {
+  axolotl.view.refresh(water, stage);
+  bee.view.refresh(water, stage);
+}
+assert.deepEqual(axolotl.requests.map(({ directory, evolution }) => [directory, evolution]),
+  [2, 5, 8, 9].map((evolution) => ["./assets/creatures/axolote", evolution]));
+assert.deepEqual(bee.requests.map(({ directory, evolution }) => [directory, evolution]),
+  [2, 5, 8].map((evolution) => ["./assets/creatures/abelha", evolution]));
+const requestedFiles = [...lion.requests, ...rhino.requests, ...axolotl.requests, ...bee.requests].flatMap(({ directory, evolution }) =>
   ["anim.json", "json", "png"].map((ext) => `${directory}/evo${evolution}.${ext}`));
-assert.deepEqual([...RIVAL_ART_ASSETS].sort(), requestedFiles.sort(), "publish exactly the files requested by both casts");
+assert.deepEqual([...RIVAL_ART_ASSETS].sort(), requestedFiles.filter((file) => !PLAYER_BEE_ASSETS.includes(file)).sort());
 for (const file of requestedFiles) {
   assert.ok(statSync(new URL(`../public/${file}`, import.meta.url)).size > 0, file);
 }
+const published = new Set();
+viteConfig.plugins.find(({ name }) => name === "game-assets-only").generateBundle.call({
+  emitFile({ fileName }) {
+    assert.ok(!published.has(fileName), `duplicate publication: ${fileName}`);
+    published.add(fileName);
+  },
+});
+for (const file of requestedFiles) assert.ok(published.has(file.slice(2)), file);
 const shadows = createActorShadows(world);
 const lionShadow = lion.view.getShadow(0, 9);
 const rhinoShadow = rhino.view.getShadow(0, 9);
 shadows.update([], [lionShadow, rhinoShadow]);
 assert.ok(lionShadow.shadow.parent);
 assert.equal(rhinoShadow.shadow.parent, lionShadow.shadow.parent);
-rhino.view.refresh(water, "boss");
+rhino.view.refresh(desert, "boss");
 assert.equal(rhinoShadow.shadow.parent, null, "leaving the world detaches the posed shadow");
 assert.equal(rhinoShadow.source.parent, null);
 assert.equal(rhino.art.visible, true);
@@ -130,7 +151,7 @@ assertLegacy(delayed);
 delayed.view.refresh(grass, "adult");
 assert.equal(delayed.requests.length, 3, "a failed stage does not retry each frame");
 delayed.view.refresh(grass, "boss");
-delayed.view.refresh(water, "boss");
+delayed.view.refresh(desert, "boss");
 await complete(delayed.requests[2]);
 assertLegacy(delayed);
 delayed.view.refresh(grass, "boss");
@@ -140,4 +161,27 @@ await complete(delayed.requests[4]);
 assertLegacy(delayed);
 await complete(delayed.requests[6]);
 assert.ok(delayed.view.getShadow(0, 1), "only the request from the new run can mount");
-console.log("Rival art: four stages, prefetch, 21 published files, fallback, stale responses, crown and shadows passed");
+
+const crossing = makeRival(0);
+crossing.view.refresh(grass, "adult");
+await complete(crossing.requests[0]);
+const oldShadow = crossing.view.getShadow(0, 9);
+shadows.update([], [oldShadow]);
+crossing.view.setLegacyCloudVisible(false);
+assert.equal(crossing.cloud.visible, false, "updating fallback visuals does not reveal the legacy cloud");
+crossing.view.refresh(water, "adult");
+assert.equal(oldShadow.shadow.parent, null);
+assert.equal(crossing.art.visible, true);
+assert.equal(crossing.cloud.visible, false, "fallback uses the current world's cloud setting");
+assert.deepEqual([...crossing.cache.keys()], ["./assets/creatures/axolote/evo5", "./assets/creatures/axolote/evo8"]);
+await complete(crossing.requests[2]);
+assert.ok(crossing.view.getShadow(0, 9), "the same stage mounts the new world's art");
+
+const pendingCrossing = makeRival(0);
+pendingCrossing.view.refresh(grass, "adult");
+pendingCrossing.view.refresh(water, "adult");
+await complete(pendingCrossing.requests[0]);
+assertLegacy(pendingCrossing);
+await complete(pendingCrossing.requests[2], false);
+assertLegacy(pendingCrossing);
+console.log("Rival art: grass and water casts, fallback, cache, stale responses, publication, crown and shadows passed");
