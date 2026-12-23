@@ -2585,12 +2585,17 @@ async function bootstrap() {
   let previewState:
     | { world: LevelId | null; skin: number; delivered: number; evolving: boolean; portal: boolean }
     | undefined;
-  const beePoses = playerSystem.getBeeResource &&
-    createPlayerBeePoses(app.renderer, playerSystem.getBeeResource, () => {
+  const beePoses = playerSystem.getBeeResources &&
+    createPlayerBeePoses(app.renderer, playerSystem.getBeeResources, () => {
       previewState = undefined;
       redrawBasePreview();
       refreshEvolutionBeeSprites();
     });
+  let pendingBeeEvolution: number | undefined;
+  function retainBeePoses() {
+    const current = levelManager.activeId === "grass-world" ? progression.stageIndex + 1 : undefined;
+    beePoses?.retain(current, pendingBeeEvolution);
+  }
   // Keep a clearly readable black remainder on every character preview. The
   // last eggs get a small visual boost, but the mask must never reach 100%:
   // even with one egg remaining, the missing progress stays obvious.
@@ -2781,7 +2786,7 @@ async function bootstrap() {
         previewArtHeight * maskProgress,
       )
       .fill(0xffffff);
-    beePoses?.retain(grassWorldActive ? progression.stageIndex + 1 : undefined);
+    retainBeePoses();
     nestInteractionIndicator.clear();
     const segments = 36;
     for (let i = 0; i < segments; i += 2) {
@@ -4658,6 +4663,8 @@ async function bootstrap() {
     depositing = false;
     depositElapsed = 0;
     pendingDelivery = null;
+    pendingBeeEvolution = undefined;
+    beePoses?.retain();
     depositingEggs = [];
     depositEggOrigins = [];
     depositArrivals = [];
@@ -4991,6 +4998,7 @@ async function bootstrap() {
     }
     ui.alpha = 1;
     evolving = false;
+    pendingBeeEvolution = undefined;
     const enteredNextWorld = progression.state === "TRANSITIONING";
     if (!enteredNextWorld) {
       progression.completeEvolution(evolutionTarget);
@@ -5963,6 +5971,10 @@ async function bootstrap() {
         0,
       );
       pendingDelivery = progression.recordDelivery(depositProgress);
+      if (pendingDelivery.shouldEvolve && levelManager.activeId === "grass-world") {
+        pendingBeeEvolution = pendingDelivery.unlockedIndex + 1;
+        retainBeePoses();
+      }
       const stackSize = depositingEggs.length;
       depositFlightDuration = Math.max(
         DEPOSIT_FEEDBACK.minDuration,

@@ -64,10 +64,6 @@ export function loadAnimatedCreature(directory: string, evolution: number) {
   return pending;
 }
 
-export function getAnimatedCreatureResource(directory: string, evolution: number) {
-  return resources.get(resourceKey(directory, evolution));
-}
-
 export function forgetAnimatedCreatureResource(directory: string, evolution: number) {
   // Existing views still own references to the atlas and frames.
   resources.delete(resourceKey(directory, evolution));
