@@ -21,7 +21,7 @@ async function measureResource(bicho: string, evo: number) {
   // Assets deduplicates the atlas request with the player's loader.
   const [resource, imageReady] = await Promise.all([
     loadCreatureResource(directory, evo),
-    Assets.load(`${stem}.png`).then(() => performance.now()),
+    Assets.load(`${stem}.webp`).then(() => performance.now()),
   ]);
   const networkReady = [animation, `${stem}.json`].map((path) => {
     const entry = performance.getEntriesByName(new URL(path, location.href).href, "resource").at(-1);

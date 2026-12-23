@@ -34,7 +34,7 @@ function installProbe() {
   const poses = new WeakMap();
   function atlas(node) {
     const label = node.texture?.source.label ?? "";
-    const match = label.match(/\/abelha\/evo(\d+)\.png$/);
+    const match = label.match(/\/abelha\/evo(\d+)\.webp$/);
     return match ? Number(match[1]) : node.children.map(atlas).find(Boolean);
   }
   globalThis.__PIXI_APP_INIT__ = (app) => {

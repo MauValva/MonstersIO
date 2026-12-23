@@ -13,25 +13,27 @@ import {
 } from './src/assets';
 import { WATER_SCENERY_MANIFEST, WATER_WORLD_ASSET_MANIFEST } from './src/levels/water/water-assets';
 
+export const BUILD_ASSET_PATHS = [
+  ...Object.values(GAME_ASSETS),
+  ...GUARD_CRAB_ASSETS,
+  ...PLAYER_BEE_ASSETS,
+  ...RIVAL_ART_ASSETS,
+  GRASS_WORLD_PLAYER_NEST_ASSET,
+  GRASS_WORLD_PORTAL_ASSET,
+  ...Object.values(GRASS_WORLD_SCENE_ASSETS),
+  ...Object.values(GRASS_WORLD_SCENERY_ASSETS),
+  ...Object.values(GRASS_WORLD_OBJECT_ASSETS),
+  ...WATER_WORLD_ASSET_MANIFEST.assets.map(({ path }) => path),
+  ...WATER_SCENERY_MANIFEST.assets.map(({ path }) => path),
+];
+
 export default defineConfig({
   plugins: [{
     name: 'game-assets-only',
     apply: 'build',
     config: () => ({ build: { copyPublicDir: false } }),
     generateBundle() {
-      for (const path of [
-        ...Object.values(GAME_ASSETS),
-        ...GUARD_CRAB_ASSETS,
-        ...PLAYER_BEE_ASSETS,
-        ...RIVAL_ART_ASSETS,
-        GRASS_WORLD_PLAYER_NEST_ASSET,
-        GRASS_WORLD_PORTAL_ASSET,
-        ...Object.values(GRASS_WORLD_SCENE_ASSETS),
-        ...Object.values(GRASS_WORLD_SCENERY_ASSETS),
-        ...Object.values(GRASS_WORLD_OBJECT_ASSETS),
-        ...WATER_WORLD_ASSET_MANIFEST.assets.map(({ path }) => path),
-        ...WATER_SCENERY_MANIFEST.assets.map(({ path }) => path),
-      ]) {
+      for (const path of BUILD_ASSET_PATHS) {
         this.emitFile({
           type: 'asset',
           fileName: path.replace(/^\.\//, ''),

@@ -409,7 +409,7 @@ async function bootstrap() {
     // Hand pointer used by the upgrade tutorial.
     tutorialHand: hudFrame(258, 180, 95, 115),
   };
-  // UI_Evolution.png is an atlas containing the banner, the central VFX and
+  // UI_Evolution.webp is an atlas containing the banner, the central VFX and
   // the level plate. Keep the crops here so the overlay can compose them
   // independently around the monster while preserving the supplied artwork.
   const evolutionUiFrame = (
@@ -437,7 +437,7 @@ async function bootstrap() {
     eggColumns,
     eggRows,
   );
-  // Features.png is a compact art sheet for the special eggs, the Egg Mine
+  // Features.webp is a compact art sheet for the special eggs, the Egg Mine
   // indicator and the gold-egg upgrade object.
   // Keep each crop in one place so gameplay systems only receive the visual
   // that belongs to their placeholder.

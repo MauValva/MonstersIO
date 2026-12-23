@@ -25,7 +25,7 @@ export async function loadCreatureResource(directory: string, evolution: number)
   const [animation, manifest, atlas] = await Promise.all([
     readJson(`${stem}.anim.json`),
     readJson(`${stem}.json`),
-    Assets.load<Texture>(`${stem}.png`),
+    Assets.load<Texture>(`${stem}.webp`),
   ]);
   const data = decodeCreatureData(animation);
   const [width, height] = data.atlasSize;

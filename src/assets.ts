@@ -5,26 +5,26 @@ import { getRivalCast } from "./systems/creatures/rival-cast";
 // Shared by the loader and production build: originals stay in public/assets.
 export const ORIGINAL_ASSETS = {
   player: './assets/Arts/Player/Player_EvoMonster.png',
-  upgradeUi: './assets/Arts/UI/UI_Upgrades.png',
+  upgradeUi: './assets/Arts/UI/UI_Upgrades.webp',
   upgradeBase: './assets/Arts/Environment/UpgradeBase.png',
   eggs: './assets/Arts/Eggs/spr_Eggs.png',
-  features: './assets/Arts/Eggs/Features.png',
-  hud: './assets/Arts/UI/UI_HUD.png',
-  evolutionUi: './assets/Arts/UI/UI_Evolution.png',
+  features: './assets/Arts/Eggs/Features.webp',
+  hud: './assets/Arts/UI/UI_HUD.webp',
+  evolutionUi: './assets/Arts/UI/UI_Evolution.webp',
 } as const;
 
 // Revert any derivative independently by deleting its override below.
 export const GAME_ASSETS = {
   ...ORIGINAL_ASSETS,
-  upgradeBase: './assets/Optimized/UpgradeBase.png',
-  eggs: './assets/Optimized/spr_Eggs.png',
+  upgradeBase: './assets/Optimized/UpgradeBase.webp',
+  eggs: './assets/Optimized/spr_Eggs.webp',
 } as const;
 
 export const PLAYER_BEE_DIRECTORY = './assets/creatures/abelha';
 export const PLAYER_BEE_EVOLUTIONS = 10;
 export const PLAYER_BEE_ASSETS = Array.from({ length: PLAYER_BEE_EVOLUTIONS }, (_, index) => {
   const stem = `${PLAYER_BEE_DIRECTORY}/evo${index + 1}`;
-  return [`${stem}.anim.json`, `${stem}.json`, `${stem}.png`];
+  return [`${stem}.anim.json`, `${stem}.json`, `${stem}.webp`];
 }).flat();
 
 export function getRivalArtDirectory(creature: Creature) {
@@ -35,33 +35,33 @@ export const RIVAL_ART_ASSETS = [...new Set(ANIMATED_RIVAL_WORLDS.flatMap((world
   getRivalCast(world).flatMap((creature, index) =>
     getRivalArtStages(index).flatMap((stage) => {
       const stem = `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS[stage]}`;
-      return [`${stem}.anim.json`, `${stem}.json`, `${stem}.png`];
+      return [`${stem}.anim.json`, `${stem}.json`, `${stem}.webp`];
     }),
   ),
 ))].filter((path) => !PLAYER_BEE_ASSETS.includes(path));
 
 export const GUARD_CRAB_DIRECTORY = "./assets/creatures/caranguejo";
-export const GUARD_CRAB_ASSETS = [".png", ".json", ".anim.json"].map(
+export const GUARD_CRAB_ASSETS = [".webp", ".json", ".anim.json"].map(
   (extension) => `${GUARD_CRAB_DIRECTORY}/evo1${extension}`,
 );
 
 export const WATER_WORLD_EVOLUTION_ASSETS = [
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_01.png',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_02.png',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_03.png',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_04.png',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_05.png',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_06.png',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_07.png',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_08.png',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_09.png',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_10.png',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_01.webp',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_02.webp',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_03.webp',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_04.webp',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_05.webp',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_06.webp',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_07.webp',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_08.webp',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_09.webp',
+  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_10.webp',
 ] as const;
 
 export const WATER_WORLD_RIVAL_ASSETS = {
-  octopus: './assets/Arts/Environment/WaterWorld/Enemy_Octopus.png',
-  shark: './assets/Arts/Environment/WaterWorld/Enemy_Shark.png',
-  cloud: './assets/Arts/Environment/WaterWorld/WaterCloud.png',
+  octopus: './assets/Arts/Environment/WaterWorld/Enemy_Octopus.webp',
+  shark: './assets/Arts/Environment/WaterWorld/Enemy_Shark.webp',
+  cloud: './assets/Arts/Environment/WaterWorld/WaterCloud.webp',
 } as const;
 
 export const GRASS_WORLD_PLAYER_NEST_ASSET =
@@ -70,9 +70,9 @@ export const GRASS_WORLD_PORTAL_ASSET =
   './assets/Arts/Environment/GrassWorld/v3/portal.webp';
 
 export const GRASS_WORLD_SCENE_ASSETS = {
-  cloud: './assets/Arts/Environment/GrassWorld/GrassCloud.png',
-  enemyBat: './assets/Arts/Environment/GrassWorld/Enemy_Bat.png',
-  enemyRed: './assets/Arts/Environment/GrassWorld/Enemy_Red.png',
+  cloud: './assets/Arts/Environment/GrassWorld/GrassCloud.webp',
+  enemyBat: './assets/Arts/Environment/GrassWorld/Enemy_Bat.webp',
+  enemyRed: './assets/Arts/Environment/GrassWorld/Enemy_Red.webp',
 } as const;
 
 const sceneryAssets = <Name extends string>(folder: string, names: readonly Name[]) =>
