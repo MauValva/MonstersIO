@@ -4,7 +4,8 @@ import type { CreatureClipName } from "../systems/creatures/creature-data";
 import { CreatureView, loadCreatureResource } from "../systems/creatures/creature-view";
 
 const SPECIES = ["abelha", "polvo", "sapo-dragao"] as const;
-const EVOLUTIONS = [1, 10] as const;
+const PLAYBACK_EVOLUTIONS = [1, 10];
+const MAX_EVOLUTION = 10;
 const BACKGROUND = 0x7ab242;
 const CIRCLE_RADIUS = 30;
 const CELL_PADDING = CIRCLE_RADIUS + 12;
@@ -12,7 +13,7 @@ const CELL_PADDING = CIRCLE_RADIUS + 12;
 type LabCreature = Awaited<ReturnType<typeof loadLabCreature>>;
 type Capture = {
   bicho: (typeof SPECIES)[number];
-  evo: (typeof EVOLUTIONS)[number];
+  evo: number;
   clip: CreatureClipName;
   t: number;
   turn: number;
@@ -22,12 +23,12 @@ type Capture = {
 function readCapture(params: URLSearchParams): Capture | undefined {
   if (!params.has("bicho")) return;
   const bicho = SPECIES.find((name) => name === params.get("bicho"));
-  const evo = EVOLUTIONS.find((level) => level === Number(params.get("evo") ?? "1"));
+  const evo = Number(params.get("evo") ?? "1");
   const clip = params.get("clip") ?? "idle";
   const t = Number(params.get("t") ?? "0");
   const turn = Number(params.get("turn") ?? "0");
   const zoom = Number(params.get("zoom") ?? "1");
-  if (!bicho || !evo || (clip !== "idle" && clip !== "walk") || !Number.isFinite(t)
+  if (!bicho || !Number.isInteger(evo) || evo < 1 || evo > MAX_EVOLUTION || (clip !== "idle" && clip !== "walk") || !Number.isFinite(t)
     || !Number.isFinite(turn) || Math.abs(turn) > 1 || ![1, 2, 4].includes(zoom)) {
     throw new Error("Use ?bicho=abelha&evo=1&clip=idle&t=0.25&turn=0&zoom=2");
   }
@@ -124,7 +125,7 @@ async function main(): Promise<void> {
     showCapture(app, await loadLabCreature(capture.bicho, capture.evo), capture);
   } else {
     const creatures = await Promise.all(SPECIES.flatMap((bicho) =>
-      EVOLUTIONS.map((evo) => loadLabCreature(bicho, evo))));
+      PLAYBACK_EVOLUTIONS.map((evo) => loadLabCreature(bicho, evo))));
     showPlayback(app, creatures);
   }
   app.canvas.dataset.ready = "true";
