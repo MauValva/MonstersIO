@@ -1,5 +1,5 @@
 import { Color, ColorMatrixFilter, Container, Matrix, Sprite, type ColorMatrix } from "pixi.js";
-import { SHADOW_ALPHA, SHADOW_COLOR } from "./world-scenery";
+import { SHADOW_ALPHA, SHADOW_COLOR, type FixedShadowStyle } from "./world-scenery";
 
 export type ShadowCaster = {
   sprite: Sprite;
@@ -14,23 +14,26 @@ export type PosedShadowCaster = {
 };
 
 /** Paints everything in one color, so overlapping shadows do not get darker. */
-function createShadowFilter() {
-  const [red, green, blue] = new Color(SHADOW_COLOR).toArray();
-  const filter = new ColorMatrixFilter();
-  const matrix: ColorMatrix = [
+function shadowMatrix({ color, alpha }: FixedShadowStyle): ColorMatrix {
+  const [red, green, blue] = new Color(color).toArray();
+  return [
     0, 0, 0, 0, red,
     0, 0, 0, 0, green,
     0, 0, 0, 0, blue,
-    0, 0, 0, SHADOW_ALPHA, 0,
+    0, 0, 0, alpha, 0,
   ];
-  filter.matrix = matrix;
-  return filter;
 }
 
 /** Ground shadows that follow moving sprites, whatever container they are in. */
-export function createActorShadows(world: Container) {
+export function createActorShadows(
+  world: Container,
+  style: FixedShadowStyle = { color: SHADOW_COLOR, alpha: SHADOW_ALPHA },
+) {
   const layer = new Container();
-  layer.filters = [createShadowFilter()];
+  const filter = new ColorMatrixFilter();
+  const setStyle = (next: FixedShadowStyle = style) => { filter.matrix = shadowMatrix(next); };
+  setStyle(style);
+  layer.filters = [filter];
   const posedLayer = layer.addChild(new Container());
   const shadows: Sprite[] = [];
   const matrix = new Matrix();
@@ -75,5 +78,5 @@ export function createActorShadows(world: Container) {
     layer.visible = used > 0 || posedLayer.children.length > 0;
   }
 
-  return { layer, update };
+  return { layer, update, setStyle };
 }

@@ -9,12 +9,8 @@ import {
   GRASS_WORLD_PORTAL_ASSET,
   GRASS_WORLD_SCENE_ASSETS,
   GRASS_WORLD_SCENERY_ASSETS,
-  LAVA_WORLD_PLAQUE_ASSET,
-  LAVA_WORLD_PORTAL_ASSET,
-  WATER_WORLD_HIDEOUT_ASSET,
-  WATER_WORLD_EVOLUTION_ASSETS,
-  WATER_WORLD_RIVAL_ASSETS,
 } from './src/assets';
+import { WATER_SCENERY_MANIFEST, WATER_WORLD_ASSET_MANIFEST } from './src/levels/water/water-assets';
 
 export default defineConfig({
   plugins: [{
@@ -31,11 +27,8 @@ export default defineConfig({
         ...Object.values(GRASS_WORLD_SCENE_ASSETS),
         ...Object.values(GRASS_WORLD_SCENERY_ASSETS),
         ...Object.values(GRASS_WORLD_OBJECT_ASSETS),
-        ...WATER_WORLD_EVOLUTION_ASSETS,
-        ...Object.values(WATER_WORLD_RIVAL_ASSETS),
-        WATER_WORLD_HIDEOUT_ASSET,
-        LAVA_WORLD_PLAQUE_ASSET,
-        LAVA_WORLD_PORTAL_ASSET,
+        ...WATER_WORLD_ASSET_MANIFEST.assets.map(({ path }) => path),
+        ...WATER_SCENERY_MANIFEST.assets.map(({ path }) => path),
       ]) {
         this.emitFile({
           type: 'asset',

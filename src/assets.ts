@@ -4,9 +4,6 @@ import { getRivalCast } from "./systems/creatures/rival-cast";
 
 // Shared by the loader and production build: originals stay in public/assets.
 export const ORIGINAL_ASSETS = {
-  waterWorldGround: './assets/Arts/Environment/Tile_Ground_WatrerWorld.png',
-  waterWorldPlayerNest: './assets/Arts/Environment/WaterWorld/PlayerNest.png',
-  worldAtlas: './assets/Arts/Environment/EggMineWaterWorld.png',
   player: './assets/Arts/Player/Player_EvoMonster.png',
   upgradeUi: './assets/Arts/UI/UI_Upgrades.png',
   upgradeBase: './assets/Arts/Environment/UpgradeBase.png',
@@ -57,17 +54,8 @@ export const WATER_WORLD_EVOLUTION_ASSETS = [
 export const WATER_WORLD_RIVAL_ASSETS = {
   octopus: './assets/Arts/Environment/WaterWorld/Enemy_Octopus.png',
   shark: './assets/Arts/Environment/WaterWorld/Enemy_Shark.png',
-  nest01: './assets/Arts/Environment/WaterWorld/EnemyNest_01.png',
-  nest02: './assets/Arts/Environment/WaterWorld/EnemyNest_02.png',
   cloud: './assets/Arts/Environment/WaterWorld/WaterCloud.png',
 } as const;
-
-export const WATER_WORLD_HIDEOUT_ASSET =
-  './assets/Arts/Environment/WaterWorld/WaterRockBush.png';
-export const LAVA_WORLD_PLAQUE_ASSET =
-  './assets/Arts/Environment/WaterWorld/LavaWorld_Plaque.png';
-export const LAVA_WORLD_PORTAL_ASSET =
-  './assets/Arts/Environment/WaterWorld/LavaPortal.png';
 
 export const GRASS_WORLD_PLAYER_NEST_ASSET =
   './assets/Arts/Environment/GrassWorld/v3/ninho.webp';
@@ -85,8 +73,8 @@ const sceneryAssets = <Name extends string>(folder: string, names: readonly Name
     names.map((name) => [name, `./assets/Arts/Environment/${folder}/${name}.webp`]),
   ) as Record<Name, string>;
 
-/** Rendered by scripts/render-world-art.mjs; loaded only when its world is played. */
-export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
+// Common layers rendered by scripts/render-world-art.mjs.
+const SCENERY_NAMES = [
   'chao',
   'fora',
   'borda-1',
@@ -98,6 +86,10 @@ export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
   'detalhe-1',
   'detalhe-2',
   'detalhe-3',
+] as const;
+
+export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
+  ...SCENERY_NAMES,
   'enfeite-cogumelos',
   'enfeite-cogumelos-sombra',
   'enfeite-pedra',
@@ -110,8 +102,25 @@ export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
   'enfeite-tronco-sombra',
 ]);
 
-/** Rendered by scripts/render-world-art.mjs; loaded only when its world is played. */
-export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', [
+export const WATER_WORLD_SCENERY_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWorld/v3', [
+  ...SCENERY_NAMES,
+  'enfeite-ancora',
+  'enfeite-ancora-sombra',
+  'enfeite-bau',
+  'enfeite-bau-sombra',
+  'enfeite-coral',
+  'enfeite-coral-sombra',
+  'enfeite-cracas',
+  'enfeite-cracas-sombra',
+  'enfeite-estrela',
+  'enfeite-estrela-sombra',
+  'ninho',
+  'ninho-sombra',
+  'portal',
+  'portal-sombra',
+]);
+
+const WORLD_OBJECT_NAMES = [
   'base-melhorias',
   'base-melhorias-sombra',
   'mina-aviso',
@@ -130,4 +139,7 @@ export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', 
   'placa-base',
   'placa-cadeado',
   'placa-sombra',
-]);
+] as const;
+
+export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', WORLD_OBJECT_NAMES);
+export const WATER_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWorld/v3/objetos', WORLD_OBJECT_NAMES);

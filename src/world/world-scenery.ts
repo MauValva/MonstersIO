@@ -54,10 +54,12 @@ export type GroundTextures = {
 
 export type HideoutTextures = { base: Texture; cover: Texture; shadow: Texture };
 
-export function createShadow(texture: Texture) {
+export type FixedShadowStyle = { color: number; alpha: number };
+
+function createShadow(texture: Texture, style: FixedShadowStyle) {
   const shadow = new Sprite(texture);
-  shadow.tint = SHADOW_COLOR;
-  shadow.alpha = SHADOW_ALPHA;
+  shadow.tint = style.color;
+  shadow.alpha = style.alpha;
   return shadow;
 }
 
@@ -105,7 +107,7 @@ export function drawScatteredItems(
   layer: Container,
   items: readonly ScatteredItem[],
   textures: Readonly<Record<string, Texture>>,
-  shadows?: { layer: Container; textures: Readonly<Record<string, Texture>> },
+  shadows?: { layer: Container; textures: Readonly<Record<string, Texture>>; style: FixedShadowStyle },
 ) {
   for (const item of items) {
     const direction = item.mirrored ? -1 : 1;
@@ -115,7 +117,7 @@ export function drawScatteredItems(
     sprite.scale.set(direction / IMAGE_SCALE, 1 / IMAGE_SCALE);
     layer.addChild(sprite);
     if (!shadows) continue;
-    const shadow = createShadow(shadows.textures[item.kind]);
+    const shadow = createShadow(shadows.textures[item.kind], shadows.style);
     shadow.anchor.set(0.5);
     shadow.position.set(item.x, item.y + SHADOW_DROP.ornament);
     shadow.scale.x = direction;
@@ -132,13 +134,20 @@ export function createLayeredHideouts(
   positions: readonly Point[],
   /** Height divided by width of the art. */
   proportion: number,
+  shadowStyle: FixedShadowStyle,
+  coverProportion?: number,
 ) {
   const hideouts = positions.map(({ x, y }) => {
     const sizeVariation = 0.82 + Math.random() * 0.36;
     const width = (150 + Math.random() * 45) * sizeVariation * HIDEOUT_SIZE_MULTIPLIER;
     const height = width * proportion;
+    // Keep the legacy hit area even when the new art has different proportions.
+    const coveredWidth = coverProportion === undefined
+      ? width
+      : Math.min(width, (140 + Math.random() * 55) * sizeVariation *
+        HIDEOUT_SIZE_MULTIPLIER / coverProportion);
     const flipX = Math.random() < 0.5 ? 1 : -1;
-    const shadow = createShadow(Texture.EMPTY);
+    const shadow = createShadow(Texture.EMPTY, shadowStyle);
     const base = new Sprite(Texture.EMPTY);
     const cover = new Sprite(Texture.EMPTY);
     for (const sprite of [shadow, base, cover]) {
@@ -149,7 +158,13 @@ export function createLayeredHideouts(
     layers.shadows.addChild(shadow);
     layers.bases.addChild(base);
     layers.covers.addChild(cover);
-    const bush: Bush = { sprites: [base, cover], shadow, x, y, width, height, flipX };
+    const bush: Bush = {
+      sprites: [base, cover],
+      shadow, x, y, flipX,
+      width: coveredWidth,
+      height: coverProportion === undefined ? height : coveredWidth * coverProportion,
+      visualSize: { width, height },
+    };
     return { bush, shadow, base, cover };
   });
   const setTextures = (textures: HideoutTextures) => {

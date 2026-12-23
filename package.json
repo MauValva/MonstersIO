@@ -14,7 +14,8 @@
     "test:free-place": "node scripts/verify-free-place.mjs",
     "test:rival-stages": "node scripts/verify-rival-stages.mjs",
     "test:dropped-eggs": "node scripts/verify-dropped-eggs.mjs",
-    "test:guard": "node scripts/verify-guard.mjs"
+    "test:guard": "node scripts/verify-guard.mjs",
+    "test:mine-clearance": "node scripts/verify-mine-clearance.mjs"
   },
   "dependencies": {
     "pixi.js": "^8.14.0"
