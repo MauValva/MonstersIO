@@ -5078,6 +5078,9 @@ async function bootstrap() {
     player.position.copyFrom(design.player.initialPosition);
     if (restoreSavedSession && restoredWorld && levelManager.activeId === savedGame?.activeWorld) {
       player.position.set(restoredWorld.player.x, restoredWorld.player.y);
+      // Open on the player instead of travelling there from the start point.
+      const cameraTarget = getCameraTarget();
+      camera.position.set(cameraTarget.x, cameraTarget.y);
       currency = restoredWorld.currency;
       upgradePoints = restoredWorld.upgradePoints;
       playerCollected = restoredWorld.playerCollected;
