@@ -53,6 +53,7 @@ import {
   PLAYABLE_BOUNDS,
   POST_EVOLUTION_OPPORTUNITY,
   OPENING_CHASE,
+  GUIDANCE_CONFIG,
   RIVALS_START_ACTIVE,
   SESSION_PACING_CONFIG,
   SPECIAL_EGG_CONFIG,
@@ -73,6 +74,11 @@ import {
 } from "./systems/powerups/power-up-system";
 import { createSpecialEggSystem } from "./systems/powerups/special-egg-system";
 import { createFugitiveEggSystem } from "./systems/events/fugitive-egg-system";
+import {
+  chooseGuideTarget,
+  type GuideCandidates,
+  type GuideTargetType,
+} from "./systems/guidance/guide-target";
 import { DirectionalArrowTrail } from "./systems/guidance/directional-arrow-trail";
 import {
   GRASS_WORLD_TUTORIAL_CONFIG,
@@ -986,6 +992,7 @@ async function bootstrap() {
   }
   let lastEggPickupTime = 0;
   let lastDepositTime = 0;
+  let lastPurchaseTime = 0;
   let lastEvolutionTime = 0;
   let lastEnemyEncounterTime = 0;
   let highestRegionDiscovered = "Nest";
@@ -1063,11 +1070,11 @@ async function bootstrap() {
   let hideTutorialArmed = false;
   let hideTutorialCompleted = false;
   let magnetTutorialShown = false;
-  let nestOffscreenElapsed = 0;
   let nestGuidanceActivationCount = 0;
   let nestGuidanceWasActive = false;
   let tutorialEgg: Container | null = null;
   let tutorialEggsCollected = 0;
+  let guideEgg: Container | null = null;
   let hideTutorialBush: (typeof bushes)[number] | null = null;
   let nestPulseElapsed = 0;
   let nestPulseStrength = 0;
@@ -2463,6 +2470,9 @@ async function bootstrap() {
             preserveAspectRatio: false,
             hideCloud: false,
           },
+    onPlayerRobbed: (enemy) => {
+      thief = enemy;
+    },
     onRedIntroSteal: () => {
       if (!enemyTutorialShown) enemyTutorialPending = true;
       if (!redIntroChaseCompleted) {
@@ -2951,6 +2961,7 @@ async function bootstrap() {
         upgradeLevels[key] * UPGRADE_CONFIG.costStep;
       if (currency < cost) return;
       currency -= cost;
+      lastPurchaseTime = time;
       upgradeLevels[key] += 1;
       sessionTelemetry.record(time, "UPGRADE_PURCHASED", "MEDIUM", key);
       if (
@@ -3188,27 +3199,12 @@ async function bootstrap() {
       : grassTutorialSystem;
   const getActiveTutorialTarget = () => getActiveTutorialSystem().activeTarget;
   let tutorialEnemy: (typeof enemies)[number] | null = null;
+  let thief: (typeof enemies)[number] | null = null;
   const setTutorialTarget = (target: TutorialTarget | null) => {
     getActiveTutorialSystem().setTarget(target);
-    tutorialIndicatorLabel.text =
-      target === "BUSH"
-        ? "HIDE"
-        : target === "ENEMY"
-          ? "STEAL"
-          : target === "EGG"
-            ? "PICK UP"
-          : target === "MAGNET"
-            ? "MAGNET"
-            : target === "GOLD_MINE"
-              ? "Egg Mine"
-            : target === "NEST"
-              ? ""
-              : (target ?? "");
-    tutorialIndicatorLabel.visible = getActiveTutorialSystem().activeTarget !== null;
   };
   const clearTutorialTarget = (target: TutorialTarget) => {
     getActiveTutorialSystem().clearTarget(target);
-    tutorialIndicatorLabel.visible = getActiveTutorialSystem().activeTarget !== null;
   };
 
   const getNearestBush = () =>
@@ -4954,7 +4950,9 @@ async function bootstrap() {
     enemySystem.clear();
     getActiveTutorialSystem().exit();
     tutorialEnemy = null;
+    thief = null;
     tutorialEgg = null;
+    guideEgg = null;
     hideTutorialBush = null;
     directionalArrowTrail.clear();
     baseIndicator.visible = false;
@@ -4996,6 +4994,79 @@ async function bootstrap() {
     pendingEvolutionIndex = null;
     evolutionDelayRemaining = 0;
     portalActivationElapsed = 0;
+  }
+
+  // The nest shows its name as artwork, so it has no text here.
+  const INDICATOR_LABELS: Record<TutorialTarget | GuideTargetType, string> = {
+    BUSH: "HIDE",
+    ENEMY: "STEAL",
+    NEST: "",
+    UPGRADE: "UPGRADE",
+    FUGITIVE: "CATCH",
+    GOLD_MINE: "Egg Mine",
+    MAGNET: "MAGNET",
+    EGG: "PICK UP",
+  };
+
+  const getBushPosition = (bush: (typeof bushes)[number]): Point => ({
+    x: bush.x,
+    y: bush.y - bush.height * 0.44,
+  });
+
+  /** Where the active lesson points, or null while it has nothing to show. */
+  function getTutorialTargetPosition(rivalThreat: boolean): Point | null {
+    switch (getActiveTutorialTarget()) {
+      case "NEST":
+        return base.position;
+      case "EGG":
+        return tutorialEgg?.position ?? null;
+      case "UPGRADE":
+        return upgradeStation.visible ? upgradeStation.position : null;
+      case "ENEMY":
+        return tutorialEnemy && tutorialEnemy.eggs.length > 0
+          ? tutorialEnemy.container.position
+          : null;
+      case "BUSH":
+        return rivalThreat && hideTutorialBush ? getBushPosition(hideTutorialBush) : null;
+      case "GOLD_MINE":
+        return goldMineSystem.getPosition();
+      case "MAGNET": {
+        const magnet = normalPowerUpEntities.get(SpecialEggType.Magnet);
+        return magnet ? { x: magnet.container.x, y: magnet.baseY } : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  function getGuideCandidates(rivalThreat: boolean): GuideCandidates {
+    if (thief?.eggs.length === 0) thief = null;
+    // Keep the same egg while it exists, so the arrow does not jump around.
+    if (!guideEgg?.visible || guideEgg.parent !== eggLayer) {
+      guideEgg = findNearestTutorialEgg();
+    }
+    const carriedProgress = eggSystem.carriedEggs.reduce(
+      (sum, egg) => sum + eggSystem.getEggData(egg).progressionValue,
+      0,
+    );
+    const canEvolve =
+      carried > 0 &&
+      progression.delivered + carriedProgress >= progression.getNextThreshold();
+    const mine = goldMineSystem.getSnapshot();
+    const mineAwaits =
+      goldMineSystem.visual.visible &&
+      ["READY", "ACTIVE", "EXTRACTING", "FINAL_JACKPOT"].includes(mine.state) &&
+      distance(player.position, mine.position) > GOLD_MINE_CONFIG.activationRadius;
+    return {
+      BUSH: rivalThreat ? getBushPosition(getNearestBush()) : null,
+      ENEMY: thief?.container.position ?? null,
+      NEST: canEvolve ? base.position : null,
+      UPGRADE:
+        upgradeStation.visible && upgradeStationArmed ? upgradeStation.position : null,
+      FUGITIVE: fugitiveSystem.getSnapshot()?.position ?? null,
+      GOLD_MINE: mineAwaits ? mine.position : null,
+      EGG: guideEgg?.position ?? null,
+    };
   }
 
   // The save has no tutorial data: what was learned follows from the evolution
@@ -5579,17 +5650,6 @@ async function bootstrap() {
         }
       }
     }
-    if (
-      hideTutorialArmed &&
-      !hideTutorialCompleted &&
-      carried >= 2 &&
-      getActiveTutorialTarget() === null &&
-      !upgradeMenuOpen
-    ) {
-      hideTutorialArmed = false;
-      hideTutorialBush = getNearestBush();
-      setTutorialTarget("BUSH");
-    }
     // Only the first world opens without rivals; the next ones have no tutorial.
     const isGrassWorld = levelManager.activeId === "grass-world";
     const rivalsActive =
@@ -5646,6 +5706,21 @@ async function bootstrap() {
           distance(normalChaser.container.position, player.position) < 1200
         ? normalChaser
         : null;
+    const rivalThreat =
+      activeChaser !== null &&
+      carried >= GUIDANCE_CONFIG.minimumEggsAtRisk &&
+      distance(activeChaser.container.position, player.position) <
+        GUIDANCE_CONFIG.threatDistance;
+    if (
+      hideTutorialArmed &&
+      !hideTutorialCompleted &&
+      rivalThreat &&
+      getActiveTutorialTarget() === null
+    ) {
+      hideTutorialArmed = false;
+      hideTutorialBush = getNearestBush();
+      setTutorialTarget("BUSH");
+    }
     if (rivalsActive) {
       enemySystem.updateAI(
         dt,
@@ -6087,16 +6162,20 @@ async function bootstrap() {
     }
     const baseScreen = base.toGlobal({ x: 0, y: 0 });
     const playerScreen = player.toGlobal({ x: 0, y: -105 });
-    const baseOnScreen =
-      baseScreen.x >= 0 &&
-      baseScreen.x <= window.innerWidth &&
-      baseScreen.y >= 0 &&
-      baseScreen.y <= window.innerHeight;
-    nestOffscreenElapsed = baseOnScreen ? 0 : nestOffscreenElapsed + dt;
-    const showNestNavigation = nestOffscreenElapsed >= 15;
-    const nestIndicatorActive =
-      getActiveTutorialTarget() === "NEST" ||
-      (getActiveTutorialTarget() === null && showNestNavigation);
+    const tutorialPosition = getTutorialTargetPosition(rivalThreat);
+    const isIdle =
+      time - Math.max(lastEggPickupTime, lastDepositTime, lastPurchaseTime, lastEvolutionTime) >=
+      GUIDANCE_CONFIG.idleDelay;
+    const guideTarget =
+      !tutorialPosition && isIdle && !depositing && !evolving
+        ? chooseGuideTarget(getGuideCandidates(rivalThreat))
+        : null;
+    if (!guideTarget) guideEgg = null;
+    const indicatorType = tutorialPosition
+      ? getActiveTutorialTarget()
+      : (guideTarget?.type ?? null);
+    const indicatorPosition = tutorialPosition ?? guideTarget?.position ?? null;
+    const nestIndicatorActive = indicatorType === "NEST";
     if (nestIndicatorActive && !nestGuidanceWasActive) {
       nestGuidanceActivationCount += 1;
     }
@@ -6105,45 +6184,16 @@ async function bootstrap() {
       nestIndicatorActive &&
       (levelManager.activeId === "water-world" ||
         nestGuidanceActivationCount >= 2);
-    const tutorialWorldTarget = nestIndicatorActive
-      ? base.position
-      : getActiveTutorialTarget() === "EGG" && tutorialEgg
-        ? tutorialEgg.position
-        : getActiveTutorialTarget() === "UPGRADE"
-          ? upgradeStation.position
-          : getActiveTutorialTarget() === "ENEMY" && tutorialEnemy
-            ? tutorialEnemy.container.position
-              : getActiveTutorialTarget() === "BUSH" && hideTutorialBush
-                ? {
-                    x: hideTutorialBush.x,
-                    y: hideTutorialBush.y - hideTutorialBush.height * 0.44,
-                  }
-                : getActiveTutorialTarget() === "GOLD_MINE"
-                  ? goldMineSystem.getPosition()
-                : getActiveTutorialTarget() === "MAGNET"
-                  ? (() => {
-                      const magnetEntity = normalPowerUpEntities.get(
-                        SpecialEggType.Magnet,
-                      );
-                      return magnetEntity
-                        ? {
-                            x: magnetEntity.container.x,
-                            y: magnetEntity.baseY,
-                          }
-                        : null;
-                    })()
-                  : null;
-    const targetScreen = tutorialWorldTarget
-      ? world.toGlobal(tutorialWorldTarget)
+    const targetScreen = indicatorPosition
+      ? world.toGlobal(indicatorPosition)
       : baseScreen;
     // The upgrade target indicator must never render over the upgrade screen.
-    const hasIndicator =
-      !upgradeMenuOpen && (Boolean(getActiveTutorialTarget()) || showNestNavigation);
+    const hasIndicator = !upgradeMenuOpen && indicatorType !== null;
     directionalArrowTrail.update(
       {
         visible: hasIndicator && !useLegacyNestIndicator,
-        target: tutorialWorldTarget,
-        type: nestIndicatorActive ? "NEST" : getActiveTutorialTarget(),
+        target: indicatorPosition,
+        type: indicatorType,
       },
       player.position.x,
       player.position.y,
@@ -6152,8 +6202,8 @@ async function bootstrap() {
     baseIndicator.visible = hasIndicator;
     baseArrow.visible = useLegacyNestIndicator;
     baseIndicatorText.visible = nestIndicatorActive;
-    tutorialIndicatorLabel.visible =
-      Boolean(getActiveTutorialTarget()) && getActiveTutorialTarget() !== "NEST";
+    tutorialIndicatorLabel.visible = indicatorType !== null && !nestIndicatorActive;
+    if (indicatorType) tutorialIndicatorLabel.text = INDICATOR_LABELS[indicatorType];
     if (hasIndicator) {
       const centerX = window.innerWidth / 2;
       const centerY = window.innerHeight / 2;

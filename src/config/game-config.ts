@@ -8,6 +8,13 @@ export const OPENING_CHASE = {
   speed: 240,
   minimumCarriedEggs: 3,
 } as const;
+export const GUIDANCE_CONFIG = {
+  // Seconds without collecting, delivering or buying before the guide returns.
+  idleDelay: 6,
+  // A chasing rival closer than this, with this many eggs at stake, is a danger.
+  threatDistance: 1200,
+  minimumEggsAtRisk: 3,
+} as const;
 export const PLAYER_SCREEN_GAP = {
   left: 150,
   right: 150,

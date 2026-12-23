@@ -20,6 +20,7 @@ const { CampaignManager } = loadTypeScriptModule("src/campaign/campaign-manager.
 const progression = loadTypeScriptModule("src/systems/progression/progression-system.ts");
 const runtime = loadTypeScriptModule("src/levels/scene-runtime.ts");
 const manager = loadTypeScriptModule("src/levels/level-manager.ts");
+const guide = loadTypeScriptModule("src/systems/guidance/guide-target.ts");
 
 function assert(condition, message) {
   if (!condition) throw new Error(`Architecture check failed: ${message}`);
@@ -131,5 +132,14 @@ levelManager.pause();
 levelManager.resume();
 levelManager.update(1 / 60);
 assert(calls.includes("grass-world:update"), "active level receives updates after resume");
+
+const guideOrder = ["BUSH", "ENEMY", "NEST", "UPGRADE", "FUGITIVE", "GOLD_MINE", "EGG"];
+const guideCandidates = Object.fromEntries(guideOrder.map((type, x) => [type, { x, y: 0 }]));
+for (const [x, type] of guideOrder.entries()) {
+  const target = guide.chooseGuideTarget(guideCandidates);
+  assert(target.type === type && target.position.x === x, `guide points at ${type} once nothing more urgent is left`);
+  guideCandidates[type] = null;
+}
+assert(guide.chooseGuideTarget(guideCandidates) === null, "guide stays off without any target");
 
 console.log("Architecture checks passed");

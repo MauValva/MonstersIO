@@ -60,6 +60,7 @@ export type EnemySystemDependencies = {
     type: string;
   } | null;
   onRedIntroSteal: () => void;
+  onPlayerRobbed: (thief: Enemy) => void;
   onEnemyCollectedEgg: () => void;
   onPlayerCarriedCountChanged: (count: number) => void;
   getRivalLayout?: () => WorldRivalLayout;
@@ -359,6 +360,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
             isEnemyCollectibleEgg,
           ));
           deps.onPlayerCarriedCountChanged(deps.eggSystem.carriedEggs.length);
+          deps.onPlayerRobbed(enemy);
           if (enemy === enemies[0]) deps.onRedIntroSteal();
         }
       }
