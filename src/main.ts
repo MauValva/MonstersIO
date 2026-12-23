@@ -2380,7 +2380,7 @@ async function bootstrap() {
     getMinePositions: () => [GOLD_MINE_CONFIG.center, ...GOLD_MINE_CONFIG.spawnLocations],
     getStageIndex: () => progression.stageIndex,
     getTime: () => time,
-    label,
+    label: worldLabel,
   });
 
   const enemySystem = createEnemySystem({

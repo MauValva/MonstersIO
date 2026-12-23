@@ -48,7 +48,7 @@ export type GuardSystemDependencies = {
   getMinePositions: () => readonly Point[];
   getStageIndex: () => number;
   getTime: () => number;
-  label: (content: string, size?: number, color?: number) => Text;
+  label: (content: string, size: number, color: number) => Text;
 };
 
 type ForbiddenZone = { position: Point; radius: number };
@@ -175,9 +175,10 @@ export function createGuardSystem(
   function createGuard(post: Point): Guard {
     const container = new Container();
     const view = createView();
-    const alert = deps.label("!", 56, 0xffe45c);
+    const alert = deps.label("!", GUARD.alert.size, GUARD.alert.color);
+    alert.style.fontWeight = GUARD.alert.weight;
     alert.anchor.set(0.5);
-    alert.position.set(0, -GUARD.artSize * 0.72);
+    alert.position.set(0, GUARD.alert.offsetY);
     alert.visible = false;
     container.addChild(view.container, alert);
     deps.world.addChild(container);

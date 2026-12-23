@@ -29,4 +29,5 @@ export const GUARD = {
     otherPost: 260,
   },
   artSize: 140,
+  alert: { size: 84, color: 0xffe45c, weight: "900", offsetY: -118 },
 } as const;
