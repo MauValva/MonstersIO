@@ -1,6 +1,5 @@
 // Shared by the loader and production build: originals stay in public/assets.
 export const ORIGINAL_ASSETS = {
-  ground: './assets/Arts/Environment/Tile_Ground_V2.png',
   waterWorldGround: './assets/Arts/Environment/Tile_Ground_WatrerWorld.png',
   waterWorldPlayerNest: './assets/Arts/Environment/WaterWorld/PlayerNest.png',
   worldAtlas: './assets/Arts/Environment/EggMineWaterWorld.png',
@@ -18,7 +17,6 @@ export const GAME_ASSETS = {
   ...ORIGINAL_ASSETS,
   upgradeBase: './assets/Optimized/UpgradeBase.png',
   eggs: './assets/Optimized/spr_Eggs.png',
-  ground: './assets/Optimized/Tile_Ground_V2.png',
 } as const;
 
 export const WATER_WORLD_EVOLUTION_ASSETS = [
@@ -53,11 +51,39 @@ export const GRASS_WORLD_PLAYER_NEST_ASSET =
   './assets/Arts/Environment/GrassWorld/PlayerNest.png';
 
 export const GRASS_WORLD_SCENE_ASSETS = {
-  plant: './assets/Arts/Environment/GrassWorld/Plant.png',
-  edgeStone: './assets/Arts/Environment/GrassWorld/EdgeStone.png',
   cloud: './assets/Arts/Environment/GrassWorld/GrassCloud.png',
   enemyBat: './assets/Arts/Environment/GrassWorld/Enemy_Bat.png',
   enemyRed: './assets/Arts/Environment/GrassWorld/Enemy_Red.png',
   nest01: './assets/Arts/Environment/GrassWorld/EnemyNest_01.png',
   nest02: './assets/Arts/Environment/GrassWorld/EnemyNest_02.png',
 } as const;
+
+const sceneryAssets = <Name extends string>(folder: string, names: readonly Name[]) =>
+  Object.fromEntries(
+    names.map((name) => [name, `./assets/Arts/Environment/${folder}/${name}.webp`]),
+  ) as Record<Name, string>;
+
+/** Rendered by scripts/render-world-art.mjs; loaded only when its world is played. */
+export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
+  'chao',
+  'fora',
+  'borda-1',
+  'borda-2',
+  'canto',
+  'esconderijo-base',
+  'esconderijo-copa',
+  'esconderijo-sombra',
+  'detalhe-1',
+  'detalhe-2',
+  'detalhe-3',
+  'enfeite-cogumelos',
+  'enfeite-cogumelos-sombra',
+  'enfeite-pedra',
+  'enfeite-pedra-sombra',
+  'enfeite-poca',
+  'enfeite-poca-sombra',
+  'enfeite-toco',
+  'enfeite-toco-sombra',
+  'enfeite-tronco',
+  'enfeite-tronco-sombra',
+]);

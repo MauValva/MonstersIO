@@ -151,10 +151,7 @@ async function bootstrap() {
     GRASS_WORLD_ASSET_MANIFEST,
     WATER_WORLD_ASSET_MANIFEST,
   ]);
-  const groundAtlas = assetRegistry.get("grassGroundAtlas");
   const grassWorldPlayerNestTexture = assetRegistry.get("grassWorldPlayerNest");
-  const grassWorldPlantTexture = assetRegistry.get("grassWorldPlant");
-  const grassWorldEdgeStoneTexture = assetRegistry.get("grassWorldEdgeStone");
   const grassWorldEnemyBatTexture = assetRegistry.get("grassWorldEnemyBat");
   const grassWorldEnemyRedTexture = assetRegistry.get("grassWorldEnemyRed");
   const grassWorldEnemyNest01Texture = assetRegistry.get("grassWorldEnemyNest01");
@@ -201,7 +198,6 @@ async function bootstrap() {
     resources: {
       assets: assetRegistry,
       textures: {
-        groundAtlas,
         waterWorldGroundAtlas,
         waterWorldPlayerNestTexture,
         worldAtlasTexture,
@@ -213,12 +209,7 @@ async function bootstrap() {
       },
     },
   };
-  const grassLevel = createGrassWorldLevel({
-    groundAtlas,
-    groundPath: GAME_ASSETS.ground,
-    plantTexture: grassWorldPlantTexture,
-    edgeStoneTexture: grassWorldEdgeStoneTexture,
-  }, sceneContext);
+  const grassLevel = createGrassWorldLevel(sceneContext, assetRegistry);
   const evolutionColumns = 5;
   const evolutionRows = 2;
     // Keep linear texture filtering from sampling the neighboring evolution
@@ -353,6 +344,7 @@ async function bootstrap() {
       ? waterLevel.id
       : campaignManager.getInitialWorldId()),
   );
+  await levelManager.active?.loadScenery?.();
   const getActiveLevelDesign = () =>
     levelManager.active?.design ?? grassLevel.design;
   const grassWorldLayer = grassLevel.root;

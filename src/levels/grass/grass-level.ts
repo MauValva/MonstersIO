@@ -1,14 +1,28 @@
-import { Container, Texture } from "pixi.js";
-import type { Point } from "../../game/types";
+import { Container, type Texture } from "pixi.js";
+import type { SceneAssetRegistry } from "../../assets/scene-asset-registry";
+import { PLANT_POSITIONS } from "../../config/game-config";
 import type { SceneContext } from "../../game/scene-context";
+import type { Point } from "../../game/types";
+import { createBushCoverSystem } from "../../world/bush-cover";
+import type { ScatteredItem } from "../../world/scatter";
+import type { Bush } from "../../world/world-scene";
+import {
+  createLayeredHideouts,
+  drawGround,
+  drawScatteredItems,
+} from "../../world/world-scenery";
+import type { Level } from "../level-types";
+import {
+  GRASS_SCENERY_MANIFEST,
+  GRASS_WORLD_ASSET_MANIFEST,
+  grassSceneryId,
+} from "./grass-assets";
 import { GRASS_LEVEL_DESIGN } from "./grass-level-design";
 import {
-  createWorldScene,
-  type Bush,
-} from "../../world/world-scene";
-import { createBushCoverSystem } from "../../world/bush-cover";
-import type { Level } from "../level-types";
-import { GRASS_WORLD_ASSET_MANIFEST } from "./grass-assets";
+  GRASS_DETAILS,
+  GRASS_HIDEOUT_PROPORTION,
+  GRASS_ORNAMENTS,
+} from "./grass-scenery";
 
 export type GrassWorldLevel = Level & {
   id: "grass-world";
@@ -18,36 +32,73 @@ export type GrassWorldLevel = Level & {
   getNearestBush(point: Point): Bush;
   setHideFeedback(point: Point, hidden: boolean): void;
   refreshVisualScale(scale: number): void;
+  loadScenery(): Promise<void>;
 };
 
-export function createGrassWorldLevel(assets: {
-  groundAtlas: Texture;
-  groundPath: string;
-  plantTexture: Texture;
-  edgeStoneTexture: Texture;
-}, context: SceneContext): GrassWorldLevel {
+export function createGrassWorldLevel(
+  context: SceneContext,
+  assets: SceneAssetRegistry,
+): GrassWorldLevel {
   const root = new Container();
   root.label = "level-grass-world";
   root.visible = false;
+  const floor = new Container();
+  const shadows = new Container();
+  const ornaments = new Container();
+  const hideoutBases = new Container();
+  root.addChild(floor, shadows, ornaments, hideoutBases);
   context.layers.scenes.addChild(root);
-  const { obstacles, bushes } = createWorldScene(
-    root,
-    assets.groundAtlas,
-    assets.groundPath,
-    assets.plantTexture,
-    assets.edgeStoneTexture,
-  );
-  // Keep terrain and foreground vegetation in separate layers so bushes can
-  // cover gameplay actors without moving the complete tilemap above them.
-  root.removeChild(obstacles);
-  context.layers.world.addChild(obstacles);
-  // The foreground vegetation is outside the scene root so it can cover
-  // gameplay actors. Keep it hidden until Grass World is actually entered;
-  // otherwise it would remain visible when Water World is the start scene.
+  // The covers live outside the scene root so they can hide gameplay actors.
+  // Keep them hidden until Grass World is entered; otherwise they would show
+  // when Water World is the start scene.
+  const obstacles = new Container();
   obstacles.visible = false;
+  context.layers.world.addChild(obstacles);
 
+  const { bushes, setTextures } = createLayeredHideouts(
+    { shadows, bases: hideoutBases, covers: obstacles },
+    PLANT_POSITIONS,
+    GRASS_HIDEOUT_PROPORTION,
+  );
   const { getCover, getNearestBush, setHideFeedback, refreshVisualScale } =
     createBushCoverSystem(obstacles, bushes);
+
+  function drawScenery() {
+    const image = (name: string) => assets.get(grassSceneryId(name));
+    const imagesOf = (items: readonly ScatteredItem[], suffix = ""): Record<string, Texture> =>
+      Object.fromEntries(items.map(({ kind }) => [kind, image(kind + suffix)]));
+    drawGround(floor, {
+      ground: image("chao"),
+      outside: image("fora"),
+      borders: [image("borda-1"), image("borda-2")],
+      corner: image("canto"),
+    });
+    drawScatteredItems(floor, GRASS_DETAILS, imagesOf(GRASS_DETAILS));
+    drawScatteredItems(ornaments, GRASS_ORNAMENTS, imagesOf(GRASS_ORNAMENTS), {
+      layer: shadows,
+      textures: imagesOf(GRASS_ORNAMENTS, "-sombra"),
+    });
+    setTextures({
+      base: image("esconderijo-base"),
+      cover: image("esconderijo-copa"),
+      shadow: image("esconderijo-sombra"),
+    });
+  }
+
+  let scenery: Promise<void> | null = null;
+  const loadScenery = () => {
+    scenery ??= assets.loadManifest(GRASS_SCENERY_MANIFEST).then(
+      () => {
+        if (!root.destroyed) drawScenery();
+      },
+      (error: unknown) => {
+        // Let the next entry try again.
+        scenery = null;
+        throw error;
+      },
+    );
+    return scenery;
+  };
 
   const dispose = () => {
     root.destroy({ children: true });
@@ -66,9 +117,11 @@ export function createGrassWorldLevel(assets: {
     getNearestBush,
     setHideFeedback,
     refreshVisualScale,
+    loadScenery,
     enter() {
       root.visible = true;
       obstacles.visible = true;
+      loadScenery().catch((error: unknown) => console.error("Grass scenery failed to load", error));
     },
     exit() {
       root.visible = false;

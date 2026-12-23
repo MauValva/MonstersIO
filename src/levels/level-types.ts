@@ -17,6 +17,8 @@ export type Level = {
   runtime?: SceneRuntime;
   /** Optional now because current scenes are synchronously constructed. */
   load?(): void;
+  /** Loads images only this world uses. Safe to call again; entering also calls it. */
+  loadScenery?(): Promise<void>;
   enter(): void;
   exit(): void;
   update(dt: number): void;
