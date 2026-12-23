@@ -3743,6 +3743,10 @@ async function bootstrap() {
   app.stage.on("pointerup", releaseJoystick);
   app.stage.on("pointerupoutside", releaseJoystick);
 
+  // QA shortcuts (next world, special eggs) must never reach the published game.
+  const qaShortcutCodes = import.meta.env.DEV
+    ? ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "KeyE"]
+    : [];
   const keyboardCodes = new Set([
     "ArrowLeft",
     "ArrowRight",
@@ -3752,18 +3756,13 @@ async function bootstrap() {
     "KeyA",
     "KeyS",
     "KeyD",
-    "Digit1",
-    "Digit2",
-    "Digit3",
-    "Digit4",
-    "Digit5",
     "KeyG",
     "KeyH",
     "KeyJ",
     "KeyK",
     "KeyL",
     "KeyC",
-    "KeyE",
+    ...qaShortcutCodes,
   ]);
   window.addEventListener("keydown", (event) => {
     if (!keyboardCodes.has(event.code)) return;
