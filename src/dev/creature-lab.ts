@@ -3,7 +3,7 @@ import { readLoadCount, showLoad } from "./creature-load";
 import type { CreatureClipName } from "../systems/creatures/creature-data";
 import { CreatureView, loadCreatureResource } from "../systems/creatures/creature-view";
 
-const SPECIES = ["abelha", "polvo", "sapo-dragao"] as const;
+const SPECIES = ["abelha", "axolote", "polvo", "sapo-dragao"] as const;
 const PLAYBACK_EVOLUTIONS = [1, 10];
 const MAX_EVOLUTION = 10;
 const BACKGROUND = 0x7ab242;
