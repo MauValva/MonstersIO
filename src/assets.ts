@@ -1,3 +1,7 @@
+import { getRivalArtStages } from "./config/rival-stages";
+import { RIVAL_STAGE_EVOLUTIONS, type Creature } from "./config/world-creatures";
+import { getRivalCast } from "./systems/creatures/rival-cast";
+
 // Shared by the loader and production build: originals stay in public/assets.
 export const ORIGINAL_ASSETS = {
   waterWorldGround: './assets/Arts/Environment/Tile_Ground_WatrerWorld.png',
@@ -25,6 +29,17 @@ export const PLAYER_BEE_ASSETS = Array.from({ length: PLAYER_BEE_EVOLUTIONS }, (
   const stem = `${PLAYER_BEE_DIRECTORY}/evo${index + 1}`;
   return [`${stem}.anim.json`, `${stem}.json`, `${stem}.png`];
 }).flat();
+
+export function getRivalArtDirectory(creature: Creature) {
+  return `./assets/creatures/${creature}`;
+}
+
+export const RIVAL_ART_ASSETS = getRivalCast("grass-world").flatMap((creature, index) =>
+  getRivalArtStages(index).flatMap((stage) => {
+    const stem = `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS[stage]}`;
+    return [`${stem}.anim.json`, `${stem}.json`, `${stem}.png`];
+  }),
+);
 
 export const WATER_WORLD_EVOLUTION_ASSETS = [
   './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_01.png',

@@ -51,7 +51,7 @@ export function createActorShadows(world: Container) {
     return true;
   }
 
-  function update(casters: readonly ShadowCaster[], posed?: PosedShadowCaster) {
+  function update(casters: readonly ShadowCaster[], posed: readonly PosedShadowCaster[] = []) {
     let used = 0;
     for (const { sprite, drop } of casters) {
       const shadow = shadows[used] ??= layer.addChild(new Sprite());
@@ -60,15 +60,19 @@ export function createActorShadows(world: Container) {
       shadow.anchor.copyFrom(sprite.anchor);
       used += 1;
     }
-    posedLayer.visible = false;
-    if (posed && follow(posed.shadow, posed.source, posed.drop)) {
-      if (posed.shadow.parent !== posedLayer) posedLayer.addChild(posed.shadow);
-      posedLayer.visible = true;
+    for (const shadow of posedLayer.children) shadow.visible = false;
+    for (const { source, shadow, drop } of posed) {
+      if (!follow(shadow, source, drop)) continue;
+      if (shadow.parent !== posedLayer) posedLayer.addChild(shadow);
+      shadow.visible = true;
+    }
+    for (let i = posedLayer.children.length - 1; i >= 0; i -= 1) {
+      if (!posedLayer.children[i].visible) posedLayer.removeChildAt(i);
     }
     shadows.forEach((shadow, index) => {
       shadow.visible = index < used;
     });
-    layer.visible = used > 0 || posedLayer.visible;
+    layer.visible = used > 0 || posedLayer.children.length > 0;
   }
 
   return { layer, update };

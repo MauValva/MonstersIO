@@ -8,6 +8,15 @@ export const RIVAL_STAGES = {
 export type RivalStage = keyof typeof RIVAL_STAGES;
 
 export const RIVAL_STAGE_ORDER: readonly RivalStage[] = ["hatchling", "adult", "boss", "king"];
+
+export function canRivalBecomeKing(index: number) {
+  return index === 0;
+}
+
+export function getRivalArtStages(index: number) {
+  return RIVAL_STAGE_ORDER.filter((stage) => stage !== "king" || canRivalBecomeKing(index));
+}
+
 export const RIVAL_SETTINGS = {
   limitStolenEggsByStage: false,
   growthDuration: 0.8,

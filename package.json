@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build --base ./",
     "preview": "vite preview",
+    "test:rival-art": "node scripts/verify-rival-art.mjs",
     "test:rival-cast": "node scripts/verify-rival-cast.mjs",
     "test:architecture": "node scripts/architecture-checks.mjs",
     "test:egg-transition": "node scripts/verify-egg-transition.mjs",

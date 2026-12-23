@@ -2450,6 +2450,7 @@ async function bootstrap() {
     getTime: () => time,
     getCarriedEggScale,
     getPlayerEvolution: () => progression.stageIndex + 1,
+    getRivalWorld: () => levelManager.activeId ?? undefined,
     isGuardEngaged: () => guardSystem.isEngaged(),
     onRivalGrowth: (position) => {
       const { x, y } = world.toGlobal(position);
@@ -2551,6 +2552,9 @@ async function bootstrap() {
     const eggSprites = eggSystem.eggs
       .map((egg) => egg.children[0])
       .filter((child): child is Sprite => child instanceof Sprite);
+    const posed = enemySystem.getPosedShadows(first, last);
+    const playerShadow = playerSystem.getPosedShadow(playerDrop);
+    if (playerShadow) posed.push(playerShadow);
     actorShadows.update([
       { sprite: nestSprite, drop: SHADOW_DROP.nest },
       ...nestSprites.map((sprite) => ({ sprite, drop: SHADOW_DROP.nest })),
@@ -2566,7 +2570,7 @@ async function bootstrap() {
         sprite,
         drop: playerDrop,
       })),
-    ], playerSystem.getPosedShadow(playerDrop));
+    ], posed);
   }
   // A vegetação fica na frente dos personagens e dos ovos no mapa.
   // Rival nests belong above the ground, but behind eggs, characters and

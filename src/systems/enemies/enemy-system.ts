@@ -1,9 +1,10 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { OPENING_CHASE, PLAYABLE_BOUNDS, FOLLOW_DISTANCE } from "../../config/game-config";
-import { RIVAL_SETTINGS, RIVAL_STAGES, type RivalStage } from "../../config/rival-stages";
+import { canRivalBecomeKing, RIVAL_SETTINGS, RIVAL_STAGES, type RivalStage } from "../../config/rival-stages";
 import type { Point } from "../../game/types";
 import type { WorldRivalLayout } from "../../levels/world-level-design";
 import { getRivalStage } from "./rival-stages";
+import { createRivalView } from "./rival-view";
 
 const CLOUD_SIZE_MULTIPLIER = 1.15;
 const ENEMY_ART_SIZE_MULTIPLIER = 1.25;
@@ -19,6 +20,7 @@ export type Enemy = {
   art: Sprite;
   crown: Graphics;
   cloud: Sprite;
+  view: ReturnType<typeof createRivalView>;
   eggs: Container[];
   target: Container | null;
   interestTarget: Point | null;
@@ -62,6 +64,7 @@ export type EnemySystemDependencies = {
   getTime: () => number;
   getCarriedEggScale: () => number;
   getPlayerEvolution: () => number;
+  getRivalWorld: () => string | undefined;
   onRivalGrowth: (position: Point) => void;
   getWorldInterest?: (enemyPosition: Point) => {
     position: Point;
@@ -132,9 +135,10 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     return { node: enemyBase, sprite: nestArt };
   }
 
-  function createEnemy(position: Point, color: number, homeBase: Container, artTexture: Texture, preserveAspectRatio: boolean, hideCloud: boolean, cloudTexture: Texture): Enemy {
+  function createEnemy(position: Point, index: number, homeBase: Container, artTexture: Texture, preserveAspectRatio: boolean, hideCloud: boolean, cloudTexture: Texture): Enemy {
     const container = new Container();
     container.position.set(position.x, position.y);
+    const color = index === 0 ? 0xff6f78 : 0x9c7dff;
     const body = new Graphics()
       .circle(0, 0, 42)
       .fill(color)
@@ -172,6 +176,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     container.visible = false;
     return {
       container, body, eyes, art, crown, cloud, eggs: [], target: null, interestTarget: null,
+      view: createRivalView({ container, art, cloud, crown }, index),
       stage: getRivalStage("hatchling", deps.getPlayerEvolution(), 0),
       growthGlow, growthElapsed: null, homeBase, dazedUntil: 0, collected: 0, depositing: false,
     };
@@ -198,7 +203,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
   const enemies: Enemy[] = rivalLayout.enemies.map((position, index) =>
     createEnemy(
       position,
-      index === 0 ? 0xff6f78 : 0x9c7dff,
+      index,
       enemyBases[Math.min(index, enemyBases.length - 1)],
       initialVisuals.enemyFrames[index % initialVisuals.enemyFrames.length],
       Boolean(initialVisuals.preserveAspectRatio),
@@ -213,8 +218,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
 
   function applyVisualScale(enemy: Enemy) {
     enemy.container.scale.set(baseVisualScale * RIVAL_STAGES[enemy.stage].scale);
-    enemy.crown.y = enemy.art.y - enemy.art.height / 2;
-    enemy.crown.visible = enemy.stage === "king";
+    enemy.view.syncScale(enemy.stage);
   }
 
   function updateVisuals(visuals: EnemyVisualSet) {
@@ -242,14 +246,17 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
   }
 
   function updateVisibility(rivalsActive: boolean) {
+    const worldId = rivalsActive ? deps.getRivalWorld() : undefined;
     for (let i = 0; i < enemies.length; i += 1) {
-      enemies[i].container.visible = rivalsActive;
+      const enemy = enemies[i];
+      enemy.container.visible = rivalsActive;
+      enemy.view.refresh(worldId, enemy.stage);
       enemyBases[i].visible = rivalsActive;
     }
   }
 
   function getNextStage(enemy: Enemy) {
-    return getRivalStage(enemy.stage, deps.getPlayerEvolution(), enemy.collected, enemy === enemies[0]);
+    return getRivalStage(enemy.stage, deps.getPlayerEvolution(), enemy.collected, canRivalBecomeKing(enemies.indexOf(enemy)));
   }
 
   function isReturningToBecomeKing(enemy: Enemy) {
@@ -424,12 +431,16 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     openingChaser: Enemy | null = null,
   ) {
     for (const enemy of enemies) {
+      const { x, y } = enemy.container.position;
+      const stage = enemy.stage;
       updateEnemy(
         enemy,
         dt,
         enemy === activeChaser,
         enemy === openingChaser,
       );
+      const walking = !enemy.depositing && enemy.stage === stage && deps.getTime() >= enemy.dazedUntil;
+      enemy.view.update(dt, walking ? enemy.container.x - x : 0, walking ? enemy.container.y - y : 0);
     }
   }
 
@@ -491,6 +502,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     enemy.container.position.copyFrom(enemy.homeBase.position);
     enemy.growthElapsed = 0;
     applyVisualScale(enemy);
+    enemy.view.refresh(enemy.container.visible ? deps.getRivalWorld() : undefined, nextStage);
     if (nextStage === "king") seedKingQueue(enemy);
     deps.onRivalGrowth(enemy.container.position);
   }
@@ -568,6 +580,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       enemy.depositing = false;
       clearGrowth(enemy);
       enemy.container.visible = false;
+      enemy.view.reset();
     }
     for (const animation of enemyDepositAnimations) {
       for (const egg of animation.eggs) pendingEggs.add(egg);
@@ -597,7 +610,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       enemies[i].dazedUntil = 0;
       enemies[i].collected = 0;
       const enemy = enemies[i];
-      enemy.stage = getRivalStage("hatchling", deps.getPlayerEvolution(), 0, i === 0);
+      enemy.stage = getRivalStage("hatchling", deps.getPlayerEvolution(), 0, canRivalBecomeKing(i));
       applyVisualScale(enemy);
       if (enemy.stage === "king") {
         enemy.container.position.copyFrom(enemy.homeBase.position);
@@ -615,6 +628,10 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     canChase,
     resolveStealing,
     updateDeposits,
+    getPosedShadows: (first: number, last: number) => enemies.flatMap((enemy) => {
+      const shadow = enemy.view.getShadow(first, last);
+      return shadow ? [shadow] : [];
+    }),
     refreshVisualScales,
     clear,
     resetForScene,

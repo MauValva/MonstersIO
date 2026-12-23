@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { readFileSync, statSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { extname } from "node:path";
+import { Container, DOMAdapter, Graphics, Sprite, Texture } from "pixi.js";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (context.parentURL?.endsWith(".ts") && specifier.startsWith(".") && !extname(specifier)) {
+      return nextResolve(`${specifier}.ts`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+const { createRivalView } = await import("../src/systems/enemies/rival-view.ts");
+const { RIVAL_ART_ASSETS } = await import("../src/assets.ts");
+const { decodeCreatureData } = await import("../src/systems/creatures/creature-data.ts");
+const { createActorShadows } = await import("../src/world/actor-shadows.ts");
+// Exercise shadow ownership without a renderer or a browser.
+DOMAdapter.set({ ...DOMAdapter.get(), createCanvas: () => ({ getContext: () => null }) });
+
+const grass = "grass-world";
+const water = "water-world";
+const expected = [["hatchling", 2], ["adult", 5], ["boss", 8], ["king", 9]];
+const world = new Container();
+
+function makeRival(index) {
+  const container = world.addChild(new Container());
+  const art = new Sprite();
+  const cloud = new Sprite();
+  const crown = new Graphics();
+  container.addChild(art, cloud, crown);
+  container.scale.set(1.35);
+  const requests = [];
+  const cache = new Map();
+  const view = createRivalView({ container, art, cloud, crown }, index, {
+    load(directory, evolution) {
+      if (cache.has(evolution)) return cache.get(evolution);
+      const result = Promise.withResolvers();
+      requests.push({ directory, evolution, resolve: result.resolve });
+      cache.set(evolution, result.promise);
+      return result.promise;
+    },
+    forget(_directory, evolution) {
+      cache.delete(evolution);
+    },
+  });
+  return { view, art, cloud, crown, container, requests };
+}
+
+async function complete(request, succeeds = true) {
+  if (!succeeds) {
+    request.resolve(undefined);
+    return;
+  }
+  const name = request.directory.split("/").at(-1);
+  const raw = readFileSync(
+    new URL(`../public/assets/creatures/${name}/evo${request.evolution}.anim.json`, import.meta.url),
+    "utf8",
+  );
+  const data = decodeCreatureData(JSON.parse(raw));
+  const frames = new Map(data.parts.filter(({ type }) => type === "rigid").map(({ frame }) => [frame, Texture.WHITE]));
+  request.resolve({ data, frames, atlas: Texture.WHITE });
+}
+
+function assertLegacy(rival) {
+  assert.equal(rival.art.visible, true);
+  assert.equal(rival.cloud.visible, true);
+  assert.equal(rival.view.getShadow(0, 1), undefined);
+  assert.equal(rival.container.children.length, 3);
+}
+
+const lion = makeRival(0);
+lion.view.refresh(undefined, "hatchling");
+assert.equal(lion.requests.length, 0);
+for (let i = 0; i < expected.length; i += 1) {
+  const [stage, evolution] = expected[i];
+  lion.view.refresh(grass, stage);
+  assertLegacy(lion);
+  assert.deepEqual(lion.requests.map(({ evolution }) => evolution), expected.slice(0, i + 2).map(([, evo]) => evo));
+  assert.equal(lion.requests[i].directory, "./assets/creatures/leao");
+  await complete(lion.requests[i]);
+  const posed = lion.view.getShadow(0, 9);
+  assert.equal(posed.drop, evolution - 1);
+  assert.equal(lion.art.visible, false);
+  assert.equal(lion.cloud.visible, false);
+  assert.equal(lion.crown.visible, stage === "king");
+  assert.equal(posed.source.scale.x * lion.container.scale.x, stage === "king" ? 1.1 : 1);
+}
+lion.view.update(0.1, 24, 0);
+assert.notEqual(lion.view.getShadow(0, 1).source.rotation, 0, "the view turns toward movement");
+assert.equal(lion.crown.rotation, 0, "the crown stays upright");
+
+const rhino = makeRival(1);
+rhino.cloud.visible = false;
+rhino.view.refresh(water, "boss");
+assert.equal(rhino.requests.length, 0);
+assert.equal(rhino.cloud.visible, false);
+for (const [stage] of expected.slice(0, -1)) rhino.view.refresh(grass, stage);
+assert.deepEqual(rhino.requests.map(({ directory, evolution }) => [directory, evolution]),
+  [2, 5, 8].map((evolution) => ["./assets/creatures/rinoceronte", evolution]));
+await complete(rhino.requests.at(-1));
+const requestedFiles = [...lion.requests, ...rhino.requests].flatMap(({ directory, evolution }) =>
+  ["anim.json", "json", "png"].map((ext) => `${directory}/evo${evolution}.${ext}`));
+assert.deepEqual([...RIVAL_ART_ASSETS].sort(), requestedFiles.sort(), "publish exactly the files requested by both casts");
+for (const file of requestedFiles) {
+  assert.ok(statSync(new URL(`../public/${file}`, import.meta.url)).size > 0, file);
+}
+const shadows = createActorShadows(world);
+const lionShadow = lion.view.getShadow(0, 9);
+const rhinoShadow = rhino.view.getShadow(0, 9);
+shadows.update([], [lionShadow, rhinoShadow]);
+assert.ok(lionShadow.shadow.parent);
+assert.equal(rhinoShadow.shadow.parent, lionShadow.shadow.parent);
+rhino.view.refresh(water, "boss");
+assert.equal(rhinoShadow.shadow.parent, null, "leaving the world detaches the posed shadow");
+assert.equal(rhinoShadow.source.parent, null);
+assert.equal(rhino.art.visible, true);
+assert.equal(rhino.cloud.visible, false);
+shadows.update([]);
+assert.equal(lionShadow.shadow.parent, null, "omitting a caster detaches without destroying it");
+
+const delayed = makeRival(0);
+delayed.view.refresh(grass, "hatchling");
+delayed.view.refresh(grass, "adult");
+await complete(delayed.requests[0]);
+assertLegacy(delayed);
+await complete(delayed.requests[1], false);
+assertLegacy(delayed);
+delayed.view.refresh(grass, "adult");
+assert.equal(delayed.requests.length, 3, "a failed stage does not retry each frame");
+delayed.view.refresh(grass, "boss");
+delayed.view.refresh(water, "boss");
+await complete(delayed.requests[2]);
+assertLegacy(delayed);
+delayed.view.refresh(grass, "boss");
+delayed.view.reset();
+delayed.view.refresh(grass, "boss");
+await complete(delayed.requests[4]);
+assertLegacy(delayed);
+await complete(delayed.requests[6]);
+assert.ok(delayed.view.getShadow(0, 1), "only the request from the new run can mount");
+console.log("Rival art: four stages, prefetch, 21 published files, fallback, stale responses, crown and shadows passed");
