@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
+import { Texture } from "pixi.js";
 import { decodeCreatureData } from "../src/systems/creatures/creature-data.ts";
 
 // Node needs the extension that the game's bundler infers.
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    return nextResolve(specifier === "./creature-data" ? "./creature-data.ts" : specifier, context);
+    const extensionless = /^\.\/creature-(data|pose)$/.test(specifier);
+    return nextResolve(extensionless ? `${specifier}.ts` : specifier, context);
   },
 });
 const {
   alignSpinForBlend, blendPose, buildMatrices, partAlpha, sampleChannels, sampleCurve, sampleVertices,
 } = await import("../src/systems/creatures/creature-pose.ts");
+const { CreatureView } = await import("../src/systems/creatures/creature-view.ts");
 
 const document = {
   name: "fixture", evo: 1, size: 20, atlas: "fixture.png", atlasSize: [32, 16], fps: 24, unit: 0.5,
@@ -120,4 +123,49 @@ for (const [curves, message] of [
   assert.throws(() => decodeCreatureData({ ...document, idle: { ...document.idle, curves } }), message);
 }
 
-console.log("Creature pose checks passed");
+const warn = {
+  ...document.idle,
+  loop: false,
+  curves: { child: { x: [[0, 0], [1, 8]] } },
+};
+const extended = decodeCreatureData({ ...document, warn });
+assert.equal(extended.warn.loop, false);
+assert.throws(() => decodeCreatureData({ ...document, warn: { ...warn, loop: 0 } }), /warn.loop.*boolean/);
+assert.throws(() => decodeCreatureData({ ...document, warn: { ...warn, mesh: {} } }), /warn.mesh.child/);
+for (const t of [1, 1.5, 10]) {
+  sampleVertices(extended, "warn", 0, t, 0, vertices);
+  assert.deepEqual([...vertices], [4, 0, 5, 0, 4, 1], "non-looping mesh holds its final shape");
+  sampleChannels(extended, "warn", t, 0, channels);
+  assert.equal(channels[0], 8, "non-looping curve holds its end key");
+  assert.equal(channels[2], 90, "non-looping spin also stops at one cycle");
+}
+sampleVertices(extended, "warn", 0, 0.5, 0, vertices);
+assert.deepEqual([...vertices], [2, 0, 3, 0, 2, 1], "non-looping mesh interpolates across count minus one");
+const positions = (view) => [...view.container.children[0].geometry.positions];
+const resourceFor = (creature) => ({ data: creature, atlas: Texture.WHITE, frames: new Map() });
+const named = new CreatureView(resourceFor(extended));
+named.play(0.5, "warn");
+assert.deepEqual(positions(named), [2, 0, 3, 0, 2, 1]);
+named.play(5, "warn");
+assert.deepEqual(positions(named), [4, 0, 5, 0, 4, 1]);
+named.play(0.5, "warn", { rhythm: -1 });
+assert.deepEqual(positions(named), [2, 0, 3, 0, 2, 1], "reverse starts immediately from the held end");
+assert.throws(() => named.play(0.1, "chase"), /fixture.*chase/);
+named.destroy();
+
+const legacy = new CreatureView(resourceFor(data));
+const explicitLoop = decodeCreatureData({ ...document, idle: { ...document.idle, loop: true } });
+const looping = new CreatureView(resourceFor(explicitLoop));
+for (const [dt, speed, turn] of [[0.25, 0, 1], [1, 0, -1], [0.05, 20, 0], [0.1, 20, 0.5], [0.03, 0, 0]]) {
+  legacy.update(dt, { speed, turn });
+  looping.update(dt, { speed, turn });
+  assert.deepEqual(positions(legacy), positions(looping));
+  assert.equal(legacy.container.children[0].alpha, looping.container.children[0].alpha);
+  assert.equal(legacy.container.children[0].rotation, looping.container.children[0].rotation);
+}
+assert.throws(() => sampleVertices(data, "close", 0, 0, 0, vertices), /fixture.*close/);
+assert.throws(() => legacy.seek("warn", 0, 0), /fixture.*warn/);
+legacy.destroy();
+looping.destroy();
+
+console.log("Creature pose checks passed (legacy loop, named playback, one-shot end and missing clip)");

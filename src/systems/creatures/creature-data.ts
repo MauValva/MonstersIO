@@ -1,6 +1,8 @@
 export const CREATURE_CHANNELS = ["x", "y", "rot", "sx", "sy", "alpha"] as const;
 
-export type CreatureClipName = "idle" | "walk";
+export const EXTRA_CREATURE_CLIPS = ["warn", "chase", "close"] as const;
+type ExtraCreatureClip = typeof EXTRA_CREATURE_CLIPS[number];
+export type CreatureClipName = "idle" | "walk" | ExtraCreatureClip;
 export type CreatureCurve = readonly (readonly [number, number])[];
 
 type PartBase = {
@@ -30,6 +32,7 @@ type ClipPart = {
 
 export type CreatureClip = {
   dur: number;
+  loop: boolean;
   parts: readonly ClipPart[];
 };
 
@@ -52,7 +55,13 @@ export type CreatureData = {
   idle: CreatureClip;
   walk: CreatureClip & { speed: number | null; rate: number };
   turn: readonly TurnPart[];
-};
+} & Partial<Record<ExtraCreatureClip, CreatureClip>>;
+
+export function getCreatureClip(data: CreatureData, name: CreatureClipName): CreatureClip {
+  const clip = data[name];
+  if (!clip) throw new Error(`Creature "${data.name}" has no movement "${name}"`);
+  return clip;
+}
 
 function invalid(path: string, expected: string): never {
   throw new Error(`Creature animation: ${path} must be ${expected}`);
@@ -230,12 +239,15 @@ function readClip(
   parts: readonly CreaturePart[], unit: number,
 ): CreatureClip {
   const dur = positive(data.dur, `${path}.dur`);
+  const loop = Object.hasOwn(data, "loop") ? data.loop : true;
+  if (typeof loop !== "boolean") invalid(`${path}.loop`, "a boolean");
   const curves = object(data.curves, `${path}.curves`);
   const spin = Object.hasOwn(data, "spin") ? object(data.spin, `${path}.spin`) : {};
   const mesh = object(data.mesh, `${path}.mesh`);
   for (const part of parts) checkAlpha(curves[part.name], part, `${path}.curves.${part.name}.alpha`);
   return {
     dur,
+    loop,
     parts: parts.map((part) => ({
       curves: readChannels(curves, part.name, `${path}.curves`, readCurve, undefined),
       spin: Object.hasOwn(spin, part.name) ? number(spin[part.name], `${path}.spin.${part.name}`) : 0,
@@ -268,6 +280,10 @@ export function decodeCreatureData(value: unknown): CreatureData {
   const unit = positive(data.unit, "unit");
   const parts = readParts(data.parts, atlasSize);
   const walk = object(data.walk, "walk");
+  const extra: Partial<Record<ExtraCreatureClip, CreatureClip>> = {};
+  for (const name of EXTRA_CREATURE_CLIPS) {
+    if (Object.hasOwn(data, name)) extra[name] = readClip(object(data[name], name), name, parts, unit);
+  }
   return {
     name: label(data.name, "name"),
     evo: positive(data.evo, "evo"),
@@ -285,5 +301,6 @@ export function decodeCreatureData(value: unknown): CreatureData {
       rate: positive(walk.rate, "walk.rate"),
     },
     turn: readTurn(data.turn, parts, unit),
+    ...extra,
   };
 }

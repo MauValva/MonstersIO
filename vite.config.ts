@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import {
   GAME_ASSETS,
+  GUARD_CRAB_ASSETS,
   PLAYER_BEE_ASSETS,
   RIVAL_ART_ASSETS,
   GRASS_WORLD_OBJECT_ASSETS,
@@ -20,6 +21,7 @@ export default defineConfig({
     generateBundle() {
       for (const path of [
         ...Object.values(GAME_ASSETS),
+        ...GUARD_CRAB_ASSETS,
         ...PLAYER_BEE_ASSETS,
         ...RIVAL_ART_ASSETS,
         GRASS_WORLD_PLAYER_NEST_ASSET,

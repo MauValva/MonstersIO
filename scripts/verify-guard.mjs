@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { Container, Graphics, Text, Texture } from "pixi.js";
 
@@ -7,6 +8,7 @@ const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     return nextResolve(
       /^\.\.?\//.test(specifier) && !specifier.endsWith(".ts")
+        && !context.parentURL?.includes("/node_modules/")
         ? specifier + ".ts"
         : specifier,
       context,
@@ -26,7 +28,10 @@ const { WATER_LEVEL_DESIGN } = await import(
 const { createEggSystem } = await import("../src/systems/eggs/egg-system.ts");
 const { createGuardSystem } = await import("../src/systems/enemies/guard-system.ts");
 const { drawGuardCrab } = await import("../src/systems/enemies/guard-art.ts");
+const { createGuardViewFactory } = await import("../src/systems/enemies/guard-view.ts");
+const { decodeCreatureData } = await import("../src/systems/creatures/creature-data.ts");
 const { createEnemySystem } = await import("../src/systems/enemies/enemy-system.ts");
+const { default: viteConfig } = await import("../vite.config.ts");
 hooks.deregister();
 
 const designFor = (worldId) =>
@@ -39,7 +44,11 @@ const minePositions = () => [GOLD_MINE_CONFIG.center, ...GOLD_MINE_CONFIG.spawnL
 const probeLabel = (content, size, color) =>
   new Text({ text: content, style: { fontSize: size ?? 18, fill: color ?? 0xffffff } });
 
-function createFixture({ world = "grass-world", evolution = 4 } = {}) {
+function createFixture({
+  world = "grass-world",
+  evolution = 4,
+  createView = createGuardViewFactory(() => new Promise(() => {})),
+} = {}) {
   const root = new Container();
   const eggLayer = root.addChild(new Container());
   const player = root.addChild(new Container());
@@ -84,7 +93,7 @@ function createFixture({ world = "grass-world", evolution = 4 } = {}) {
     getStageIndex: () => stageIndex,
     getTime: () => time,
     label: probeLabel,
-  });
+  }, createView);
 
   function advance(dt) {
     time += dt;
@@ -668,6 +677,130 @@ for (const world of ["grass-world", "water-world"]) {
   }
 }
 
-console.log(
-  "Guard: unlock by evolution/world, post placement and clearances, ring eggs, state cycle/durations, 350 limit, touch drops, protection/hide, single chaser, respawn and art passed.",
-);
+// 13. The atlas is published, including the actual animation and its one-shot clips.
+{
+  const published = new Map();
+  viteConfig.plugins.find((plugin) => plugin.name === "game-assets-only").generateBundle.call({
+    emitFile: ({ fileName, source }) => published.set(fileName, source),
+  });
+  const stem = "assets/creatures/caranguejo/evo1";
+  for (const extension of [".png", ".json", ".anim.json"]) {
+    const path = stem + extension;
+    assert.deepEqual(published.get(path), readFileSync(new URL(`../public/${path}`, import.meta.url)));
+  }
+  const data = decodeCreatureData(JSON.parse(published.get(stem + ".anim.json")));
+  assert.equal(data.size, 140);
+  assert.equal(data.warn.loop, false);
+  assert.equal(data.chase.loop, true);
+  assert.equal(data.close.loop, false);
+}
+
+const clip = (x, loop = true) => ({ dur: 1, loop, curves: { probe: { x: [[0, x], [1, x + 1]] } }, mesh: {} });
+const crab = {
+  data: decodeCreatureData({
+    name: "probe", evo: 1, size: 140, atlas: "probe.png", atlasSize: [1, 1], fps: 24, unit: 1,
+    parts: [{ name: "probe", parent: null, pivot: [0, 0], type: "rigid", frame: "mark", rect: [0, 0, 1, 1] }],
+    idle: clip(0), walk: { ...clip(10), speed: 78, rate: 1 },
+    warn: clip(20, false), chase: clip(30), close: clip(40, false), turn: { curves: {}, mesh: {} },
+  }),
+  atlas: Texture.WHITE,
+  frames: new Map([["mark", Texture.WHITE]]),
+};
+const flushLoads = () => new Promise((resolve) => setImmediate(resolve));
+const frame = {
+  phase: "patrol", closeRemaining: 0, facing: 0, time: 0,
+  movement: { x: 0, y: 0 }, toPlayer: { x: 1, y: 0 },
+};
+const near = (value, expected, message) => assert.ok(Math.abs(value - expected) < 1e-9, message);
+
+// 14. One lazy request per system; removed views never attach late, even after a world reset.
+{
+  let resolve;
+  let requests = 0;
+  const createView = createGuardViewFactory(() => {
+    requests++;
+    return new Promise((done) => { resolve = done; });
+  });
+  const fixture = createFixture({ evolution: 3, createView });
+  fixture.advance(0.016);
+  assert.equal(requests, 0);
+  fixture.setEvolution(6);
+  assert.equal(requests, 1);
+  const [gone, alsoGone] = fixture.guards;
+  const fallback = gone.view.container.children[0];
+  assert.equal(fallback.visible, true);
+  assert.ok(fallback.context.instructions.length > 0);
+  fixture.setWorld("water-world");
+  fixture.guardSystem.resetForScene();
+  fixture.advance(0.016);
+  const [current] = fixture.guards;
+  assert.equal(requests, 1);
+  resolve(crab);
+  await flushLoads();
+  for (const removed of [gone, alsoGone]) {
+    assert.equal(removed.view.container.destroyed, true);
+    assert.equal(removed.view.container.children.length, 0);
+  }
+  fixture.advance(0.016);
+  const [provisional, animated] = current.view.container.children;
+  assert.equal(provisional.visible, false);
+  assert.equal(animated.visible, true);
+  fixture.guardSystem.clear();
+  assert.equal(animated.destroyed, true);
+  assert.equal(current.container.parent, null);
+}
+
+// 15. Walk travels sideways in both directions; phases blend and face the player.
+{
+  const createView = createGuardViewFactory(async () => crab);
+  const view = createView();
+  const reverse = createView();
+  await flushLoads();
+  const animation = view.container.children[1];
+  const mark = animation.children[0];
+  const reverseAnimation = reverse.container.children[1];
+  view.update(0.25, { ...frame, movement: { x: 19.5, y: 0 } });
+  near(mark.x, 10.25, "patrol uses forward walk at 78 px/s");
+  near(animation.rotation, 0, "body points up while travelling right");
+  reverse.update(0.25, { ...frame, movement: { x: -19.5, y: 0 } });
+  near(reverseAnimation.children[0].x, 10.75, "walk goes backwards without turning the shell");
+  near(reverseAnimation.rotation, 0, "uses nearer of the two sideways orientations");
+  view.update(0.05, { ...frame, phase: "warn" });
+  near(mark.x, (10.25 + 20.05) / 2, "walk to warn blends over 0.1 s");
+  assert.ok(animation.rotation > 0 && animation.rotation < Math.PI / 2, "turn does not snap");
+  view.update(0.2, { ...frame, phase: "warn" });
+  near(mark.x, 20.25, "warn keeps playing without restarting");
+  near(animation.rotation, Math.PI / 2, "warn points -y towards the player");
+  view.update(0.2, { ...frame, phase: "chase", movement: { x: 20, y: 0 } });
+  near(mark.x, 30.1, "chase uses actual speed divided by 200 px/s");
+  view.update(0.05, { ...frame, phase: "return", closeRemaining: 0.25 });
+  near(mark.x, (30.1 + 40.05) / 2, "chase to close has the same 0.1 s blend");
+  view.update(0.05, { ...frame, phase: "return", closeRemaining: 0.2 });
+  near(mark.x, 40.1, "close overrides return");
+  view.update(0.25, { ...frame, phase: "return", movement: { x: 0, y: 19.5 } });
+  near(mark.x, 10.25, "return switches back to walk");
+  view.destroy();
+  reverse.destroy();
+}
+
+// 16. Failed art never hides the provisional view.
+{
+  const error = new Error("atlas unavailable");
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args);
+  const view = createGuardViewFactory(async () => { throw error; })();
+  try {
+    await flushLoads();
+    view.update(0.016, { ...frame, phase: "warn" });
+    assert.deepEqual(warnings.map(([, cause]) => cause), [error]);
+    assert.equal(view.container.children.length, 1);
+    assert.equal(view.container.children[0].visible, true);
+    assert.ok(view.container.children[0].context.instructions.length > 0);
+  } finally {
+    console.warn = originalWarn;
+    view.destroy();
+  }
+}
+
+console.log("Guard: gameplay, lazy load/fallback, cleanup, phase playback/direction and published art passed.");
