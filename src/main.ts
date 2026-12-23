@@ -78,6 +78,12 @@ import {
   type TutorialTarget,
 } from "./config/scene-tutorial-config";
 import { createActorShadows } from "./world/actor-shadows";
+import {
+  createMineWarning,
+  createUpgradeBase,
+  createWorldObjects,
+  createWorldSign,
+} from "./world/world-objects";
 import { IMAGE_SCALE, SHADOW_DROP } from "./world/world-scenery";
 import { createTutorialSystem } from "./systems/tutorial/tutorial-system";
 import {
@@ -275,14 +281,14 @@ async function bootstrap() {
       frame: new Rectangle(x, y, width, height),
     });
   const worldAtlasTextures = {
-    eggMine: worldAtlasFrame(0, 0, 350, 309),
     waterWorld: worldAtlasFrame(670, 0, 354, 309),
   };
   // These markers sit halfway along the route from the player's Nest toward
   // the rival Nests. They are introduced together with the upgrade station.
   const eggMineMarkers = new Container();
   const eggMineMarkerRuntimes: Array<{
-    sprite: Sprite;
+    sprite: Container;
+    art: ReturnType<typeof createMineWarning>;
     baseY: number;
     phase: number;
   }> = [];
@@ -292,24 +298,16 @@ async function bootstrap() {
     { x: 4800, y: 1800 },
   ];
   for (const position of eggMineMarkerPositions) {
-    const eggMineMarker = new Sprite(worldAtlasTextures.eggMine);
-    eggMineMarker.anchor.set(0.5, 1);
-    eggMineMarker.position.set(position.x, position.y);
-    eggMineMarker.width = 250;
-    eggMineMarker.height = 221;
-    eggMineMarkers.addChild(eggMineMarker);
+    const eggMineMarker = createMineWarning(position);
+    eggMineMarkers.addChild(eggMineMarker.node);
     eggMineMarkerRuntimes.push({
-      sprite: eggMineMarker,
+      sprite: eggMineMarker.node,
+      art: eggMineMarker,
       baseY: position.y,
       phase: eggMineMarkerRuntimes.length * 0.8,
     });
   }
   eggMineMarkers.visible = false;
-  const waterWorldMarker = new Sprite(worldAtlasTextures.waterWorld);
-  waterWorldMarker.anchor.set(0.5);
-  waterWorldMarker.position.set(3100, 4085);
-  waterWorldMarker.width = 205;
-  waterWorldMarker.height = 179;
   const waterWorldSceneMarker = new Sprite(lavaWorldPlaqueTexture);
   waterWorldSceneMarker.anchor.set(0.5);
   waterWorldSceneMarker.position.set(3100, 4085);
@@ -329,11 +327,19 @@ async function bootstrap() {
   const WATER_WORLD_COUNTER_X = 3115;
   const WATER_WORLD_COUNTER_Y = 4097;
   const WATER_WORLD_COUNTER_ROTATION = -0.12;
-  waterWorldCounter.position.set(
-    WATER_WORLD_COUNTER_X,
-    WATER_WORLD_COUNTER_Y,
+  const waterWorldSign = createWorldSign(
+    {
+      texture: worldAtlasTextures.waterWorld,
+      counter: {
+        x: WATER_WORLD_COUNTER_X,
+        y: WATER_WORLD_COUNTER_Y,
+        rotation: WATER_WORLD_COUNTER_ROTATION,
+      },
+    },
+    waterWorldCounter,
+    { x: 3100, y: 4085 },
   );
-  waterWorldCounter.rotation = WATER_WORLD_COUNTER_ROTATION;
+  const waterWorldMarker = waterWorldSign.node;
   const waterLevel = createWaterWorldLevel({
     groundAtlas: waterWorldGroundAtlas,
     groundPath: GAME_ASSETS.waterWorldGround,
@@ -479,7 +485,7 @@ async function bootstrap() {
     eggMineIndicator: featureTexture(820, 315, 204, 197),
   };
   for (const marker of eggMineMarkerRuntimes) {
-    marker.sprite.texture = featureTextures.eggMineIndicator;
+    marker.art.setLegacyTexture(featureTextures.eggMineIndicator);
   }
   // Keep the original 354.8 x 295.666... logical cell at every progression scale.
   const eggResolutionScale = 1774 / eggColumns / eggFrames[0].width;
@@ -561,15 +567,7 @@ async function bootstrap() {
     .circle(0, 0, 39)
     .stroke({ color: 0xb6c7ff, width: 5 });
   upgradeStationShape.visible = false;
-  const upgradeBaseSprite = new Sprite(Texture.EMPTY);
-  upgradeBaseSprite.anchor.set(0.5);
-  upgradeBaseSprite.width = 172;
-  upgradeBaseSprite.height = 175;
-  const setUpgradeBaseTexture = (texture: Texture) => {
-    upgradeBaseSprite.texture = texture;
-    upgradeBaseSprite.width = 172;
-    upgradeBaseSprite.height = 172 * (texture.height / Math.max(1, texture.width));
-  };
+  const upgradeBase = createUpgradeBase();
   const upgradeStationCore = new Graphics();
   const upgradeStationText = label("UPGRADE", 28, 0xffffff);
   upgradeStationText.anchor.set(0.5);
@@ -580,7 +578,7 @@ async function bootstrap() {
   upgradeAlert.visible = false;
   upgradeStation.addChild(
     upgradeStationShape,
-    upgradeBaseSprite,
+    upgradeBase.sprite,
     upgradeStationCore,
     upgradeStationText,
     upgradeAlert,
@@ -1377,6 +1375,12 @@ async function bootstrap() {
   });
   // Eggs must render in front of the mine artwork when they land around it.
   world.setChildIndex(goldMineLayer, world.getChildIndex(eggLayer));
+  const worldObjects = createWorldObjects([
+    waterWorldSign,
+    goldMineSystem,
+    ...eggMineMarkerRuntimes.map(({ art }) => art),
+    upgradeBase,
+  ]);
   const fugitiveSystem = createFugitiveEggSystem({
     layer: fugitiveLayer,
     texture: featureTextures.fugitive,
@@ -2470,6 +2474,7 @@ async function bootstrap() {
       .filter((child): child is Sprite => child instanceof Sprite);
     actorShadows.update([
       { sprite: nestSprite, drop: SHADOW_DROP.nest },
+      ...worldObjects.shadowCasters(),
       ...(progression.isPortalActive
         ? [{ sprite: basePreviewEvolution, drop: SHADOW_DROP.portal }]
         : []),
@@ -3100,8 +3105,7 @@ async function bootstrap() {
           frame.source = loadedUpgradeUi.source;
           frame.update();
         }
-        // Sprite retains its explicit 172 x 175 world size on texture replacement.
-        setUpgradeBaseTexture(featureTextures.upgradeBase);
+        upgradeBase.setLegacyTexture(featureTextures.upgradeBase);
         upgradeUiPlaceholder.destroy();
         upgradeAssetsReady = true;
         upgradeLoadStatus.visible = false;
@@ -5017,6 +5021,7 @@ async function bootstrap() {
   function enterSceneRuntime() {
     const design = getActiveLevelDesign();
     activeLevelDesignId = design.worldId;
+    if (levelManager.active) worldObjects.enter(levelManager.active);
     const inWaterWorld = design.worldId === "water-world";
     nestSprite.texture = inWaterWorld ? waterWorldPlayerNestTexture : grassWorldPlayerNestTexture;
     nestSprite.scale.set(inWaterWorld ? WATER_NEST_SCALE : 1 / IMAGE_SCALE);
@@ -5167,6 +5172,7 @@ async function bootstrap() {
     if (firstGoldMineSpawned && goldMineSnapshot.state === "EXHAUSTED") {
       eggMineMarkersRetired = true;
     }
+    waterWorldSign.setLocked(!progression.isPortalActive && !progression.isPortalCompleted);
     eggMineMarkers.visible =
       levelManager.activeId === "grass-world" &&
       !eggMineMarkersRetired &&

@@ -90,7 +90,7 @@ export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
   'enfeite-tronco-sombra',
 ]);
 
-/** Rendered by scripts/render-world-art.mjs; not yet loaded by the game. */
+/** Rendered by scripts/render-world-art.mjs; loaded only when its world is played. */
 export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', [
   'base-melhorias',
   'base-melhorias-sombra',

@@ -5,6 +5,7 @@ import type { SceneContext } from "../../game/scene-context";
 import type { Point } from "../../game/types";
 import { createBushCoverSystem } from "../../world/bush-cover";
 import type { ScatteredItem } from "../../world/scatter";
+import type { WorldObjectArt } from "../../world/world-objects";
 import type { Bush } from "../../world/world-scene";
 import {
   createLayeredHideouts,
@@ -15,6 +16,7 @@ import type { Level } from "../level-types";
 import {
   GRASS_SCENERY_MANIFEST,
   GRASS_WORLD_ASSET_MANIFEST,
+  grassObjectId,
   grassSceneryId,
 } from "./grass-assets";
 import { GRASS_LEVEL_DESIGN } from "./grass-level-design";
@@ -33,6 +35,7 @@ export type GrassWorldLevel = Level & {
   setHideFeedback(point: Point, hidden: boolean): void;
   refreshVisualScale(scale: number): void;
   loadScenery(): Promise<void>;
+  getObjectArt(): WorldObjectArt | null;
 };
 
 export function createGrassWorldLevel(
@@ -63,7 +66,18 @@ export function createGrassWorldLevel(
   const { getCover, getNearestBush, setHideFeedback, refreshVisualScale } =
     createBushCoverSystem(obstacles, bushes);
 
+  let objectArt: WorldObjectArt | null = null;
+
   function drawScenery() {
+    const object = (name: string) => assets.get(grassObjectId(name));
+    objectArt = {
+      signBase: object("placa-base"),
+      signLock: object("placa-cadeado"),
+      mineBase: object("mina-base"),
+      mineGold: object("mina-ouro"),
+      mineWarning: object("mina-aviso"),
+      upgradeBase: object("base-melhorias"),
+    };
     const image = (name: string) => assets.get(grassSceneryId(name));
     const imagesOf = (items: readonly ScatteredItem[], suffix = ""): Record<string, Texture> =>
       Object.fromEntries(items.map(({ kind }) => [kind, image(kind + suffix)]));
@@ -118,6 +132,7 @@ export function createGrassWorldLevel(
     setHideFeedback,
     refreshVisualScale,
     loadScenery,
+    getObjectArt: () => objectArt,
     enter() {
       root.visible = true;
       obstacles.visible = true;

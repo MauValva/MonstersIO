@@ -19,6 +19,8 @@ export const SHADOW_DROP = {
   hideout: 17,
   ornament: 11,
   nest: 11,
+  /** Sign, mine, mine warning and upgrade base. */
+  object: 11,
   portal: 18,
   egg: 7,
   /** From the first to the last evolution: a bigger creature is higher. */

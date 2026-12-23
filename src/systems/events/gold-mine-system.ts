@@ -1,6 +1,8 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { GOLD_MINE_CONFIG } from "../../config/game-config";
 import type { Point } from "../../game/types";
+import type { WorldObjectArt } from "../../world/world-objects";
+import { IMAGE_SCALE } from "../../world/world-scenery";
 
 export type GoldMineState =
   | "LOCKED"
@@ -75,10 +77,30 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
   let burstElapsed = 0;
   let burstActive = false;
   mineArt.anchor.set(0.5);
-  mineArt.width = 215;
-  mineArt.height = 107.5;
-  mineArt.position.set(0, 8);
-  visual.addChild(glow, rock, goldCore, mineArt);
+  const goldArt = new Sprite(Texture.EMPTY);
+  goldArt.anchor.set(0.5);
+  /** Cancels the container scale, so the drawn art keeps its size in the world. */
+  const drawnArtScale = 1 / (IMAGE_SCALE * GOLD_MINE_VISUAL_SCALE);
+  let layeredArt = false;
+  visual.addChild(glow, rock, goldCore, mineArt, goldArt);
+
+  /** Drawn art has a stone rim and a separate gold layer; null restores the old art. */
+  function setArt(art: WorldObjectArt | null) {
+    layeredArt = art !== null;
+    goldArt.visible = layeredArt;
+    if (art) {
+      mineArt.texture = art.mineBase;
+      mineArt.scale.set(drawnArtScale);
+      mineArt.position.set(0, 0);
+      goldArt.texture = art.mineGold;
+      goldArt.scale.set(drawnArtScale);
+    } else {
+      mineArt.texture = deps.texture;
+      mineArt.setSize(215, 107.5);
+      mineArt.position.set(0, 8);
+    }
+  }
+  setArt(null);
   rock.visible = false;
   goldCore.visible = false;
   deps.layer.addChild(visual);
@@ -262,10 +284,13 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
       state === "DESPAWNING"
         ? Math.min(1, despawnElapsed / GOLD_MINE_CONFIG.despawnDuration)
         : 0;
+    // With layered art only the gold pulses: the stone rim stays still.
+    const containerPulse = layeredArt ? 1 : pulse;
+    if (layeredArt) goldArt.scale.set(drawnArtScale * pulse);
     visual.scale.set(
       state === "DESPAWNING"
-        ? GOLD_MINE_VISUAL_SCALE * pulse * (1 - despawnProgress * 0.88)
-        : GOLD_MINE_VISUAL_SCALE * pulse,
+        ? GOLD_MINE_VISUAL_SCALE * containerPulse * (1 - despawnProgress * 0.88)
+        : GOLD_MINE_VISUAL_SCALE * containerPulse,
     );
     visual.alpha =
       state === "RECHARGING"
@@ -451,6 +476,8 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
 
   return {
     visual,
+    shadowSprite: mineArt,
+    setArt,
     update,
     getInterestTarget,
     getSnapshot,

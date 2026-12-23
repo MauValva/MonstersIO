@@ -1,5 +1,6 @@
 import {
   GAME_ASSETS,
+  GRASS_WORLD_OBJECT_ASSETS,
   GRASS_WORLD_PLAYER_NEST_ASSET,
   GRASS_WORLD_PORTAL_ASSET,
   GRASS_WORLD_SCENE_ASSETS,
@@ -23,12 +24,31 @@ export const GRASS_WORLD_ASSET_MANIFEST: SceneAssetManifest = {
 
 export const grassSceneryId = (name: string) => `grassScenery:${name}`;
 
+export const grassObjectId = (name: string) => `grassObject:${name}`;
+
+/** The shadows are left out: the game draws them from the art itself. */
+const GRASS_OBJECT_NAMES = [
+  "placa-base",
+  "placa-cadeado",
+  "mina-base",
+  "mina-ouro",
+  "mina-aviso",
+  "base-melhorias",
+] as const;
+
 /** Kept apart from the manifest above, which loads at startup for every world. */
 export const GRASS_SCENERY_MANIFEST: SceneAssetManifest = {
   sceneId: "grass-world",
-  assets: Object.entries(GRASS_WORLD_SCENERY_ASSETS).map(([name, path]) => ({
-    id: grassSceneryId(name),
-    path,
-    scope: "SCENE",
-  })),
+  assets: [
+    ...Object.entries(GRASS_WORLD_SCENERY_ASSETS).map(([name, path]) => ({
+      id: grassSceneryId(name),
+      path,
+      scope: "SCENE" as const,
+    })),
+    ...GRASS_OBJECT_NAMES.map((name) => ({
+      id: grassObjectId(name),
+      path: GRASS_WORLD_OBJECT_ASSETS[name],
+      scope: "SCENE" as const,
+    })),
+  ],
 };
