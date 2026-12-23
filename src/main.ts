@@ -30,6 +30,7 @@ import {
   getWorldEvolutionConfig,
 } from "./config/world-evolution-config";
 import { createEggSystem } from "./systems/eggs/egg-system";
+import { layRestoredTrail } from "./systems/eggs/restored-trail";
 import { createStackVisualController } from "./systems/eggs/stack-visual-controller";
 import { createSessionTelemetry } from "./systems/pacing/session-telemetry";
 import { createEnemySystem } from "./systems/enemies/enemy-system";
@@ -5266,8 +5267,12 @@ async function bootstrap() {
       upgradeLevels.pickupRadius = Math.max(0, Math.round((restoredWorld.upgrades.pickupRadius - 92) / 18));
       playerSystem.upgrades.speed = restoredWorld.upgrades.speed;
       playerSystem.upgrades.pickupRadius = restoredWorld.upgrades.pickupRadius;
-      for (let i = 0; i < restoredWorld.carried; i += 1) {
-        const egg = eggSystem.spawnEgg(player.position, progression.stageIndex);
+      const trail = layRestoredTrail(player.position, restoredWorld.carried, {
+        first: getCarriedEggGap(),
+        next: getCarriedEggStackGap(),
+      });
+      for (const position of trail) {
+        const egg = eggSystem.spawnEgg(position, progression.stageIndex);
         eggLayer.removeChild(egg);
         eggSystem.addCarriedEgg(egg);
         egg.scale.set(getCarriedEggScale());

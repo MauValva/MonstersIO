@@ -12,6 +12,7 @@ const hooks = registerHooks({
 });
 const { createEggSystem } = await import("../src/systems/eggs/egg-system.ts");
 const { createEnemySystem } = await import("../src/systems/enemies/enemy-system.ts");
+const { layRestoredTrail } = await import("../src/systems/eggs/restored-trail.ts");
 hooks.deregister();
 
 const origin = { x: bounds.left, y: bounds.bottom };
@@ -143,6 +144,21 @@ function createFixture(position = origin) {
   rival.container.position.copyFrom(player.position);
   rivals.resolveStealing();
   assert.deepEqual(rival.eggs, [carried], "normal stealing resumes when protection ends");
+}
+
+{
+  const gap = { first: 60, next: 44 };
+  const center = { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 };
+  for (const player of [center, { x: bounds.left, y: bounds.top }, { x: bounds.right, y: bounds.bottom }]) {
+    const trail = layRestoredTrail(player, 48, gap);
+    assert.equal(trail.length, 48);
+    trail.forEach((egg, index) => {
+      assert.ok(egg.x >= bounds.left && egg.x <= bounds.right && egg.y >= bounds.top && egg.y <= bounds.bottom);
+      const leader = index === 0 ? player : trail[index - 1];
+      assert.ok(Math.abs(Math.hypot(egg.x - leader.x, egg.y - leader.y) - (index === 0 ? gap.first : gap.next)) < 1e-6,
+        "restored eggs keep the trail gap instead of piling up");
+    });
+  }
 }
 
 console.log("Dropped eggs: queue, reachable landing, recovery, timeout, protection, rivals and cleanup passed.");
