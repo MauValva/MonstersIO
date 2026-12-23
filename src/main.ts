@@ -197,8 +197,8 @@ async function bootstrap() {
     assetRegistry.get("waterWorldEnemyShark"),
   ];
   const waterWorldEnemyNestFrames = [
-    assetRegistry.get("waterWorldEnemyNest02"),
     assetRegistry.get("waterWorldEnemyNest01"),
+    assetRegistry.get("waterWorldEnemyNest02"),
   ];
   const waterWorldEnemyCloudTexture = assetRegistry.get("waterWorldEnemyCloud");
   const savedGame = loadGameSave();
@@ -2391,6 +2391,7 @@ async function bootstrap() {
             enemyFrames: waterWorldEnemyFrames,
             enemyNestFrames: waterWorldEnemyNestFrames,
             preserveAspectRatio: true,
+            nestSize: 265,
             hideCloud: true,
             cloudTextures: [null, waterWorldEnemyCloudTexture],
           }

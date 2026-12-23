@@ -32,8 +32,6 @@ export const WATER_WORLD_EVOLUTION_ASSETS = [
 export const WATER_WORLD_RIVAL_ASSETS = {
   octopus: './assets/Arts/Environment/WaterWorld/Enemy_Octopus.png',
   shark: './assets/Arts/Environment/WaterWorld/Enemy_Shark.png',
-  nest01: './assets/Arts/Environment/WaterWorld/EnemyNest_01.png',
-  nest02: './assets/Arts/Environment/WaterWorld/EnemyNest_02.png',
   cloud: './assets/Arts/Environment/WaterWorld/WaterCloud.png',
 } as const;
 

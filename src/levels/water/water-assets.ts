@@ -18,8 +18,8 @@ export const WATER_WORLD_ASSET_MANIFEST: SceneAssetManifest = {
     })),
     { id: "waterWorldEnemyOctopus", path: WATER_WORLD_RIVAL_ASSETS.octopus, scope: "SCENE" },
     { id: "waterWorldEnemyShark", path: WATER_WORLD_RIVAL_ASSETS.shark, scope: "SCENE" },
-    { id: "waterWorldEnemyNest01", path: WATER_WORLD_RIVAL_ASSETS.nest01, scope: "SCENE" },
-    { id: "waterWorldEnemyNest02", path: WATER_WORLD_RIVAL_ASSETS.nest02, scope: "SCENE" },
+    { id: "waterWorldEnemyNest01", path: WATER_WORLD_OBJECT_ASSETS["ninho-inimigo-1"], scope: "SCENE" },
+    { id: "waterWorldEnemyNest02", path: WATER_WORLD_OBJECT_ASSETS["ninho-inimigo-2"], scope: "SCENE" },
     { id: "waterWorldEnemyCloud", path: WATER_WORLD_RIVAL_ASSETS.cloud, scope: "SCENE" },
   ],
 };
