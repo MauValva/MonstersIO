@@ -21,6 +21,8 @@ export type GameSaveState = {
   activeWorld: LevelId;
   completedWorlds: LevelId[];
   worlds: Partial<Record<LevelId, WorldSaveState>>;
+  /** Missing in saves made before the milestones existed. */
+  milestones?: string[];
 };
 
 function isLevelId(value: unknown): value is LevelId {
@@ -45,6 +47,9 @@ export function loadGameSave(): GameSaveState | null {
       activeWorld: parsed.activeWorld,
       completedWorlds,
       worlds: parsed.worlds ?? {},
+      milestones: Array.isArray(parsed.milestones)
+        ? parsed.milestones.filter((id) => typeof id === "string")
+        : undefined,
     };
   } catch {
     return null;

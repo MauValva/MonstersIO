@@ -40,6 +40,7 @@ export const GRASS_LEVEL_DESIGN: WorldLevelDesignConfig = {
     enabled: true,
     allowedRegions: defaults.fugitiveRegions,
     firstSpawnLocalEvolution: 2,
+    firstSpawnDelay: 20,
     preferUpwardEscape: true,
     enemyContestMaximumDistance: defaults.enemyContest.maximumDistance,
   },
@@ -52,8 +53,8 @@ export const GRASS_LEVEL_DESIGN: WorldLevelDesignConfig = {
       { x: 3100, y: -3000 },
       { x: 5350, y: -3000 },
     ],
-    // stageIndex 2 is reached after evolution 3.
-    firstSpawnLocalEvolution: 2,
+    // stageIndex 3 is evolution 4, one step after the upgrade station.
+    firstSpawnLocalEvolution: 3,
   },
   pacing: {
     director: createDefaultPacingConfig(),

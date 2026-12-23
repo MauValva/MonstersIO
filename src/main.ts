@@ -15,6 +15,7 @@ import { createSceneRuntime } from "./levels/scene-runtime";
 import { createGameSession } from "./game/game-session";
 import { createSceneEventBus, type SceneContext } from "./game/scene-context";
 import { loadGameSave, normalizeWorldSave, saveGameState } from "./game/save-game";
+import { createMilestoneTracker, inferMilestones } from "./game/milestones";
 import {
   CAMPAIGN_CONFIG,
   START_IN_WATER_WORLD,
@@ -52,9 +53,12 @@ import {
   PACING_DIRECTOR_CONFIG,
   PLAYABLE_BOUNDS,
   POST_EVOLUTION_OPPORTUNITY,
+  OPENING_CHASE,
+  GUIDANCE_CONFIG,
   RIVALS_START_ACTIVE,
   SESSION_PACING_CONFIG,
   SPECIAL_EGG_CONFIG,
+  STAGES,
   UPGRADE_CONFIG,
   WORLD,
   getStageVisualScale,
@@ -71,6 +75,12 @@ import {
 } from "./systems/powerups/power-up-system";
 import { createSpecialEggSystem } from "./systems/powerups/special-egg-system";
 import { createFugitiveEggSystem } from "./systems/events/fugitive-egg-system";
+import {
+  chooseGuideTarget,
+  type GuideCandidates,
+  type GuideTargetType,
+} from "./systems/guidance/guide-target";
+import { findFreePlace } from "./systems/guidance/free-place";
 import { DirectionalArrowTrail } from "./systems/guidance/directional-arrow-trail";
 import {
   GRASS_WORLD_TUTORIAL_CONFIG,
@@ -186,6 +196,13 @@ async function bootstrap() {
   const waterWorldHideoutTexture = assetRegistry.get("waterWorldHideout");
   const savedGame = loadGameSave();
   const restoredWorld = savedGame ? normalizeWorldSave(savedGame.worlds[savedGame.activeWorld]) : null;
+  const milestones = createMilestoneTracker(
+    savedGame?.milestones ??
+      (savedGame && restoredWorld
+        ? inferMilestones(savedGame.activeWorld, restoredWorld, savedGame.completedWorlds)
+        : []),
+    poki.measure,
+  );
   const session = createGameSession({
     campaign: {
       activeWorld: savedGame?.activeWorld ?? null,
@@ -615,6 +632,8 @@ async function bootstrap() {
   const pendingNormalPowerUpRespawns = new Set<SpecialEggType>();
   let initialPowerUpsSpawned = false;
   let evolution3FugitiveTriggered = false;
+  // When the first fugitive may run, once the upgrade station has opened.
+  let firstFugitiveDueAt: number | null = null;
   let grassLevel8FugitivesTriggered = false;
   let firstGoldMineSpawned = false;
   let eggMineMarkersRetired = false;
@@ -982,6 +1001,7 @@ async function bootstrap() {
   }
   let lastEggPickupTime = 0;
   let lastDepositTime = 0;
+  let lastPurchaseTime = 0;
   let lastEvolutionTime = 0;
   let lastEnemyEncounterTime = 0;
   let highestRegionDiscovered = "Nest";
@@ -1059,11 +1079,11 @@ async function bootstrap() {
   let hideTutorialArmed = false;
   let hideTutorialCompleted = false;
   let magnetTutorialShown = false;
-  let nestOffscreenElapsed = 0;
   let nestGuidanceActivationCount = 0;
   let nestGuidanceWasActive = false;
   let tutorialEgg: Container | null = null;
   let tutorialEggsCollected = 0;
+  let guideEgg: Container | null = null;
   let hideTutorialBush: (typeof bushes)[number] | null = null;
   let nestPulseElapsed = 0;
   let nestPulseStrength = 0;
@@ -2038,6 +2058,7 @@ async function bootstrap() {
     normalPowerUpEntities.clear();
     fugitiveSystem.clear();
     evolution3FugitiveTriggered = false;
+    firstFugitiveDueAt = null;
     grassLevel8FugitivesTriggered = false;
     initialPowerUpsSpawned = false;
     spawnInitialPowerUps();
@@ -2208,6 +2229,7 @@ async function bootstrap() {
     if (
       !getActiveLevelDesign().fugitive.enabled ||
       fugitiveSystem.active ||
+      firstFugitiveDueAt !== null ||
       progression.stageIndex < getActiveLevelDesign().fugitive.firstSpawnLocalEvolution
     ) return false;
     const zones = getAvailableZones(
@@ -2274,6 +2296,15 @@ async function bootstrap() {
       });
     }
     return true;
+  }
+
+  function tryReleaseFirstFugitive() {
+    if (firstFugitiveDueAt === null || fugitiveSystem.active) return;
+    if (time < firstFugitiveDueAt && !firstUpgradeCompleted) return;
+    fugitiveSystem.spawn(getInitialFugitivePosition());
+    firstFugitiveDueAt = null;
+    evolution3FugitiveTriggered = true;
+    sessionTelemetry.record(time, "FUGITIVE_SPAWNED", "MACRO", "EVOLUTION_3");
   }
 
   function getInitialFugitivePosition(): Point {
@@ -2448,6 +2479,10 @@ async function bootstrap() {
             preserveAspectRatio: false,
             hideCloud: false,
           },
+    onPlayerRobbed: (enemy) => {
+      thief = enemy;
+      milestones.reach("tutorial:first-robbery");
+    },
     onRedIntroSteal: () => {
       if (!enemyTutorialShown) enemyTutorialPending = true;
       if (!redIntroChaseCompleted) {
@@ -2936,6 +2971,8 @@ async function bootstrap() {
         upgradeLevels[key] * UPGRADE_CONFIG.costStep;
       if (currency < cost) return;
       currency -= cost;
+      lastPurchaseTime = time;
+      milestones.reach("tutorial:first-purchase");
       upgradeLevels[key] += 1;
       sessionTelemetry.record(time, "UPGRADE_PURCHASED", "MEDIUM", key);
       if (
@@ -3133,17 +3170,69 @@ async function bootstrap() {
   baseIndicatorText.anchor.set(0.5);
   baseIndicatorText.width = 108;
   baseIndicatorText.height = (108 * 35) / 112;
-  baseIndicatorText.position.set(0, 48);
   baseIndicator.addChild(baseArrow, baseIndicatorText);
   baseIndicator.visible = false;
   const directionalArrowTrail = new DirectionalArrowTrail(hudFrames.nestArrow);
   world.addChildAt(directionalArrowTrail.container, world.getChildIndex(base));
   const tutorialIndicatorLabel = label("", 14, 0xfff2a6);
   tutorialIndicatorLabel.anchor.set(0.5);
-  tutorialIndicatorLabel.position.set(0, 48);
   tutorialIndicatorLabel.visible = false;
   baseIndicator.addChild(tutorialIndicatorLabel);
   app.stage.addChild(baseIndicator);
+  const INDICATOR_GAP = 4;
+  const INDICATOR_LABEL_OFFSET = 48;
+
+  /** Points the indicator at the target, keeping arrow and label off the HUD. */
+  function layoutIndicator(targetScreen: Point) {
+    const screen = { width: window.innerWidth, height: window.innerHeight };
+    const obstacles = [currencyBadge, progressBadge, rankingPanel, specialPowerUpHud]
+      .filter((item) => item.visible)
+      .map((item) => item.getBounds().rectangle);
+    if (baseArrow.visible) {
+      // The arrow turns, so it takes its diagonal on both axes.
+      const diagonal = Math.hypot(baseArrow.width, baseArrow.height);
+      const arrowSize = { width: diagonal, height: diagonal };
+      const place = findFreePlace(
+        baseIndicator.position,
+        arrowSize,
+        screen,
+        obstacles,
+        INDICATOR_GAP,
+      );
+      baseIndicator.position.set(place.x, place.y);
+      obstacles.push(
+        new Rectangle(
+          place.x - arrowSize.width / 2,
+          place.y - arrowSize.height / 2,
+          arrowSize.width,
+          arrowSize.height,
+        ),
+      );
+    }
+    const rotation = Math.atan2(
+      targetScreen.y - baseIndicator.y,
+      targetScreen.x - baseIndicator.x,
+    );
+    baseIndicator.rotation = rotation;
+    const text = baseIndicatorText.visible ? baseIndicatorText : tutorialIndicatorLabel;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    const place = findFreePlace(
+      {
+        x: baseIndicator.x - sin * INDICATOR_LABEL_OFFSET,
+        y: baseIndicator.y + cos * INDICATOR_LABEL_OFFSET,
+      },
+      { width: text.width, height: text.height },
+      screen,
+      obstacles,
+      INDICATOR_GAP,
+    );
+    // The label is a child of the rotated indicator: undo the turn.
+    const offsetX = place.x - baseIndicator.x;
+    const offsetY = place.y - baseIndicator.y;
+    text.position.set(offsetX * cos + offsetY * sin, offsetY * cos - offsetX * sin);
+    text.rotation = -rotation;
+  }
   // Keep the world covered until the first camera frame has been verified.
   // This prevents a visible origin-frame while assets/player/camera settle.
   const bootCover = new Graphics();
@@ -3173,27 +3262,12 @@ async function bootstrap() {
       : grassTutorialSystem;
   const getActiveTutorialTarget = () => getActiveTutorialSystem().activeTarget;
   let tutorialEnemy: (typeof enemies)[number] | null = null;
+  let thief: (typeof enemies)[number] | null = null;
   const setTutorialTarget = (target: TutorialTarget | null) => {
     getActiveTutorialSystem().setTarget(target);
-    tutorialIndicatorLabel.text =
-      target === "BUSH"
-        ? "HIDE"
-        : target === "ENEMY"
-          ? "STEAL"
-          : target === "EGG"
-            ? "PICK UP"
-          : target === "MAGNET"
-            ? "MAGNET"
-            : target === "GOLD_MINE"
-              ? "Egg Mine"
-            : target === "NEST"
-              ? ""
-              : (target ?? "");
-    tutorialIndicatorLabel.visible = getActiveTutorialSystem().activeTarget !== null;
   };
   const clearTutorialTarget = (target: TutorialTarget) => {
     getActiveTutorialSystem().clearTarget(target);
-    tutorialIndicatorLabel.visible = getActiveTutorialSystem().activeTarget !== null;
   };
 
   const getNearestBush = () =>
@@ -3743,6 +3817,10 @@ async function bootstrap() {
   app.stage.on("pointerup", releaseJoystick);
   app.stage.on("pointerupoutside", releaseJoystick);
 
+  // QA shortcuts (next world, special eggs) must never reach the published game.
+  const qaShortcutCodes = import.meta.env.DEV
+    ? ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "KeyE"]
+    : [];
   const keyboardCodes = new Set([
     "ArrowLeft",
     "ArrowRight",
@@ -3752,18 +3830,13 @@ async function bootstrap() {
     "KeyA",
     "KeyS",
     "KeyD",
-    "Digit1",
-    "Digit2",
-    "Digit3",
-    "Digit4",
-    "Digit5",
     "KeyG",
     "KeyH",
     "KeyJ",
     "KeyK",
     "KeyL",
     "KeyC",
-    "KeyE",
+    ...qaShortcutCodes,
   ]);
   window.addEventListener("keydown", (event) => {
     if (!keyboardCodes.has(event.code)) return;
@@ -4689,7 +4762,7 @@ async function bootstrap() {
     upgradeStation.visible = true;
     upgradeStation.scale.set(0.1);
     upgradeStation.alpha = 0;
-    if (!waterWorldActive) setTutorialTarget("UPGRADE");
+    if (!waterWorldActive && !firstUpgradeCompleted) setTutorialTarget("UPGRADE");
     upgradeStationArmed = true;
     sessionTelemetry.record(time, "UPGRADE_INTRODUCED", "MEDIUM");
   }
@@ -4842,7 +4915,14 @@ async function bootstrap() {
     ui.alpha = 1;
     evolving = false;
     const enteredNextWorld = progression.state === "TRANSITIONING";
-    if (!enteredNextWorld) progression.completeEvolution(evolutionTarget);
+    if (!enteredNextWorld) {
+      progression.completeEvolution(evolutionTarget);
+      // A large delivery can skip evolutions; the funnel still counts each one.
+      const worldId = getActiveLevelDesign().worldId;
+      for (let evolution = 2; evolution <= evolutionTarget + 1; evolution += 1) {
+        milestones.reach(`evolution:${worldId}-${evolution}`);
+      }
+    }
     waterWorldCounter.text = `${getWaterWorldEvolutionNumber()}/10`;
     // The portal timeline activates the Water World before this cleanup runs.
     // Detect entry from the transition target itself so gameplay layers are
@@ -4880,17 +4960,17 @@ async function bootstrap() {
       nestPreviewJuiceElapsed = 0;
       nestPreviewJuiceActive = true;
     }
-    if (evolutionTarget === getActiveLevelDesign().fugitive.firstSpawnLocalEvolution) {
+    if (evolutionTarget === UPGRADE_CONFIG.stationLocalEvolution) {
       unlockUpgradeStationTutorial();
-      if (
-        getActiveLevelDesign().fugitive.enabled &&
-        !evolution3FugitiveTriggered &&
-        !fugitiveSystem.active
-      ) {
-        fugitiveSystem.spawn(getInitialFugitivePosition());
-        evolution3FugitiveTriggered = true;
-        sessionTelemetry.record(time, "FUGITIVE_SPAWNED", "MACRO", "EVOLUTION_3");
-      }
+    }
+    const fugitiveDesign = getActiveLevelDesign().fugitive;
+    if (
+      fugitiveDesign.enabled &&
+      evolutionTarget === fugitiveDesign.firstSpawnLocalEvolution &&
+      !evolution3FugitiveTriggered
+    ) {
+      firstFugitiveDueAt = time + (fugitiveDesign.firstSpawnDelay ?? 0);
+      tryReleaseFirstFugitive();
     }
     if (
       levelManager.activeId === "grass-world" &&
@@ -4940,7 +5020,9 @@ async function bootstrap() {
     enemySystem.clear();
     getActiveTutorialSystem().exit();
     tutorialEnemy = null;
+    thief = null;
     tutorialEgg = null;
+    guideEgg = null;
     hideTutorialBush = null;
     directionalArrowTrail.clear();
     baseIndicator.visible = false;
@@ -4972,6 +5054,7 @@ async function bootstrap() {
     eggRespawnTimer = 0;
     eggRespawnPending = false;
     evolution3FugitiveTriggered = false;
+    firstFugitiveDueAt = null;
     grassLevel8FugitivesTriggered = false;
     initialPowerUpsSpawned = false;
     goldMineTargetRegion = null;
@@ -4981,6 +5064,101 @@ async function bootstrap() {
     pendingEvolutionIndex = null;
     evolutionDelayRemaining = 0;
     portalActivationElapsed = 0;
+  }
+
+  // The nest shows its name as artwork, so it has no text here.
+  const INDICATOR_LABELS: Record<TutorialTarget | GuideTargetType, string> = {
+    BUSH: "HIDE",
+    ENEMY: "STEAL",
+    NEST: "",
+    UPGRADE: "UPGRADE",
+    FUGITIVE: "CATCH",
+    GOLD_MINE: "Egg Mine",
+    MAGNET: "MAGNET",
+    EGG: "PICK UP",
+  };
+
+  const getBushPosition = (bush: (typeof bushes)[number]): Point => ({
+    x: bush.x,
+    y: bush.y - bush.height * 0.44,
+  });
+
+  /** Where the active lesson points, or null while it has nothing to show. */
+  function getTutorialTargetPosition(rivalThreat: boolean): Point | null {
+    switch (getActiveTutorialTarget()) {
+      case "NEST":
+        return base.position;
+      case "EGG":
+        return tutorialEgg?.position ?? null;
+      case "UPGRADE":
+        return upgradeStation.visible ? upgradeStation.position : null;
+      case "ENEMY":
+        return tutorialEnemy && tutorialEnemy.eggs.length > 0
+          ? tutorialEnemy.container.position
+          : null;
+      case "BUSH":
+        return rivalThreat && hideTutorialBush ? getBushPosition(hideTutorialBush) : null;
+      case "GOLD_MINE":
+        return goldMineSystem.getPosition();
+      case "MAGNET": {
+        const magnet = normalPowerUpEntities.get(SpecialEggType.Magnet);
+        return magnet ? { x: magnet.container.x, y: magnet.baseY } : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  function getGuideCandidates(rivalThreat: boolean): GuideCandidates {
+    if (thief?.eggs.length === 0) thief = null;
+    // Keep the same egg while it exists, so the arrow does not jump around.
+    if (!guideEgg?.visible || guideEgg.parent !== eggLayer) {
+      guideEgg = findNearestTutorialEgg();
+    }
+    const carriedProgress = eggSystem.carriedEggs.reduce(
+      (sum, egg) => sum + eggSystem.getEggData(egg).progressionValue,
+      0,
+    );
+    const canEvolve =
+      carried > 0 &&
+      progression.delivered + carriedProgress >= progression.getNextThreshold();
+    const mine = goldMineSystem.getSnapshot();
+    const mineAwaits =
+      goldMineSystem.visual.visible &&
+      ["READY", "ACTIVE", "EXTRACTING", "FINAL_JACKPOT"].includes(mine.state) &&
+      distance(player.position, mine.position) > GOLD_MINE_CONFIG.activationRadius;
+    return {
+      BUSH: rivalThreat ? getBushPosition(getNearestBush()) : null,
+      ENEMY: thief?.container.position ?? null,
+      NEST: canEvolve ? base.position : null,
+      UPGRADE:
+        upgradeStation.visible && upgradeStationArmed ? upgradeStation.position : null,
+      FUGITIVE: fugitiveSystem.getSnapshot()?.position ?? null,
+      GOLD_MINE: mineAwaits ? mine.position : null,
+      EGG: guideEgg?.position ?? null,
+    };
+  }
+
+  // The save has no tutorial data: what was learned follows from the evolution
+  // and the upgrades, so older saves work too.
+  function resumeLearnedProgress() {
+    if (progression.stageIndex < 1) return;
+    const tutorial = getActiveTutorialSystem();
+    for (const objective of tutorial.config.objectives) {
+      tutorial.markObjectiveComplete(objective.id);
+    }
+    setTutorialTarget(null);
+    redIntroChaseCompleted = true;
+    hideTutorialCompleted = true;
+    magnetTutorialShown = true;
+    enemyTutorialShown = true;
+    if (progression.stageIndex < UPGRADE_CONFIG.stationLocalEvolution) return;
+    if (upgradeLevels.speed > 0 || upgradeLevels.pickupRadius > 0) {
+      firstUpgradeCompleted = true;
+      upgradeTutorialStep = 3;
+    }
+    // startGameplay loads the artwork, which then opens the station.
+    upgradeUnlockRequested = true;
   }
 
   function enterSceneRuntime() {
@@ -4994,8 +5172,12 @@ async function bootstrap() {
     // Keep the upgrade station close to the active player's Nest in both worlds.
     upgradeStation.position.set(design.nest.position.x + 300, design.nest.position.y);
     player.position.copyFrom(design.player.initialPosition);
+    let restoredFromSave = false;
     if (restoreSavedSession && restoredWorld && levelManager.activeId === savedGame?.activeWorld) {
       player.position.set(restoredWorld.player.x, restoredWorld.player.y);
+      // Open on the player instead of travelling there from the start point.
+      const cameraTarget = getCameraTarget();
+      camera.position.set(cameraTarget.x, cameraTarget.y);
       currency = restoredWorld.currency;
       upgradePoints = restoredWorld.upgradePoints;
       playerCollected = restoredWorld.playerCollected;
@@ -5012,12 +5194,14 @@ async function bootstrap() {
       }
       carried = restoredWorld.carried;
       restoreSavedSession = false;
+      restoredFromSave = true;
     }
     enemySystem.resetForScene(design.rivals);
     pacingDirector.reset(design.pacing.director);
     playerSystem.redraw();
     getActiveTutorialSystem().enter();
     setTutorialTarget(getActiveTutorialTarget());
+    if (restoredFromSave) resumeLearnedProgress();
     spawnInitialPowerUps();
   }
 
@@ -5062,6 +5246,7 @@ async function bootstrap() {
       version: 1,
       activeWorld,
       completedWorlds: [...session.campaign.completedWorlds],
+      milestones: milestones.reached,
       worlds: {
         [activeWorld]: {
           delivered: progression.delivered,
@@ -5141,7 +5326,9 @@ async function bootstrap() {
       levelManager.activeId === "grass-world" &&
       !eggMineMarkersRetired &&
       !eggMineMarkersDismissed &&
-      upgradeStationUnlocked;
+      firstFugitiveDueAt === null &&
+      progression.stageIndex >=
+        (getActiveLevelDesign().eggMine.firstSpawnLocalEvolution ?? 0);
     for (const marker of eggMineMarkerRuntimes) {
       const pulse = Math.sin(time * 2.6 + marker.phase);
       const lift = Math.max(0, pulse) * 10;
@@ -5360,6 +5547,7 @@ async function bootstrap() {
     }
     updateCarriedEggBushAnimations(dt);
     const isPlayerMoving = Math.hypot(input.x, input.y) > 0.05;
+    if (isPlayerMoving) milestones.reach("tutorial:first-move");
     playerSystem.updateIdleVisual(
       time,
       isPlayerMoving,
@@ -5424,6 +5612,7 @@ async function bootstrap() {
       upgradeContactProgress = Math.max(0, upgradeContactProgress - dt * 2.5);
       upgradeStationCore.clear();
     }
+    tryReleaseFirstFugitive();
     fugitiveSystem.update(dt, time);
     updateJackpotBurst(dt);
     updateFugitiveExplosion(dt);
@@ -5447,7 +5636,7 @@ async function bootstrap() {
         stackVisualController.onEggCollected(carried);
         if (getActiveTutorialTarget() === "EGG") {
           tutorialEggsCollected += 1;
-          if (tutorialEggsCollected < 2) {
+          if (tutorialEggsCollected < STAGES[1].threshold) {
             tutorialEgg = findNearestTutorialEgg(egg);
             setTutorialTarget(tutorialEgg ? "EGG" : "NEST");
           } else {
@@ -5463,6 +5652,7 @@ async function bootstrap() {
         shakeCamera(0.14, 5);
         world.addChildAt(egg, world.getChildIndex(player));
         lastEggPickupTime = time;
+        milestones.reach("tutorial:first-egg");
         pacingDirector.request("NEAR_LEVEL_UP");
         updateUI();
       }
@@ -5536,18 +5726,10 @@ async function bootstrap() {
         }
       }
     }
-    if (
-      hideTutorialArmed &&
-      !hideTutorialCompleted &&
-      carried >= 2 &&
-      getActiveTutorialTarget() === null &&
-      !upgradeMenuOpen
-    ) {
-      hideTutorialArmed = false;
-      hideTutorialBush = getNearestBush();
-      setTutorialTarget("BUSH");
-    }
-    const rivalsActive = RIVALS_START_ACTIVE || progression.stageIndex >= 1;
+    // Only the first world opens without rivals; the next ones have no tutorial.
+    const isGrassWorld = levelManager.activeId === "grass-world";
+    const rivalsActive =
+      RIVALS_START_ACTIVE || !isGrassWorld || progression.stageIndex >= 1;
     if (
       rivalsActive &&
       !firstEnemySeen &&
@@ -5561,9 +5743,18 @@ async function bootstrap() {
       hideTutorialBush = getNearestBush();
     }
     enemySystem.updateVisibility(rivalsActive);
+    // The opening chase is a Grass World introduction only. Water World
+    // starts with its rivals using the regular free-roaming AI.
+    const introChasePending =
+      isGrassWorld && rivalsActive && !redIntroChaseCompleted;
+    const introChaseActive =
+      introChasePending &&
+      !playerHidden &&
+      carried >= OPENING_CHASE.minimumCarriedEggs &&
+      time >= enemies[0].dazedUntil;
     // The opening chase ends only after the red rival steals an egg, or after
     // the player successfully deposits the queue while being chased.
-    if (!redIntroChaseCompleted && carried > 0) redIntroChaseHadEggs = true;
+    if (introChaseActive) redIntroChaseHadEggs = true;
     if (
       !redIntroChaseCompleted &&
       redIntroChaseHadEggs &&
@@ -5572,8 +5763,11 @@ async function bootstrap() {
     ) {
       redIntroChaseCompleted = true;
     }
+    const minimumEggsToChase = introChasePending
+      ? OPENING_CHASE.minimumCarriedEggs
+      : 1;
     const normalChaser =
-      rivalsActive && !playerHidden && carried > 0
+      rivalsActive && !playerHidden && carried >= minimumEggsToChase
         ? (enemies
             .filter((enemy) => time >= enemy.dazedUntil && !enemy.depositing)
             .sort(
@@ -5582,36 +5776,33 @@ async function bootstrap() {
                 distance(b.container.position, player.position),
             )[0] ?? null)
         : null;
-    // The opening chase is a Grass World introduction only. Water World
-    // starts with its rivals using the regular free-roaming AI.
-    const openingChaseAllowed = levelManager.activeId === "grass-world";
-    const introChaseActive =
-      openingChaseAllowed &&
-      rivalsActive &&
-      !redIntroChaseCompleted &&
-      time >= enemies[0].dazedUntil;
     const activeChaser = introChaseActive
       ? enemies[0]
       : normalChaser &&
           distance(normalChaser.container.position, player.position) < 1200
         ? normalChaser
         : null;
+    const rivalThreat =
+      activeChaser !== null &&
+      carried >= GUIDANCE_CONFIG.minimumEggsAtRisk &&
+      distance(activeChaser.container.position, player.position) <
+        GUIDANCE_CONFIG.threatDistance;
+    if (
+      hideTutorialArmed &&
+      !hideTutorialCompleted &&
+      rivalThreat &&
+      getActiveTutorialTarget() === null
+    ) {
+      hideTutorialArmed = false;
+      hideTutorialBush = getNearestBush();
+      setTutorialTarget("BUSH");
+    }
     if (rivalsActive) {
       enemySystem.updateAI(
         dt,
         activeChaser,
         introChaseActive ? enemies[0] : null,
       );
-    }
-    // If the player starts with no eggs, the opening chase must still end
-    // when the red rival catches up. Otherwise it remains the active chaser
-    // forever and gets stuck directly on top of the player.
-    if (
-      introChaseActive &&
-      carried === 0 &&
-      distance(enemies[0].container.position, player.position) < 88
-    ) {
-      redIntroChaseCompleted = true;
     }
     if (
       enemies.some(
@@ -5737,6 +5928,7 @@ async function bootstrap() {
         const depositedCount = depositingEggs.length;
         const delivery = pendingDelivery!;
         lastDepositTime = time;
+        milestones.reach("tutorial:first-delivery");
         if (progression.delivered > 0) {
           firstDepositCompleted = true;
           clearTutorialTarget("NEST");
@@ -5772,6 +5964,7 @@ async function bootstrap() {
         if (delivery.portalReady && progression.completePortal()) {
           // Deposit completion, not portal reveal, completes the current world.
           // The transition is queued once and cannot be duplicated by input.
+          milestones.reach(`portal:${getActiveLevelDesign().worldId}`);
           campaignManager.completeCurrentWorld();
           progression.beginTransition();
           pendingPortalTransition = true;
@@ -5928,11 +6121,9 @@ async function bootstrap() {
       player.visible &&
       Math.abs(camera.x - cameraTarget.x) < 0.5 &&
       Math.abs(camera.y - cameraTarget.y) < 0.5;
-    const playerScreenPosition = player.toGlobal({ x: 0, y: 0 });
-    const playerOnCamera =
-      Math.abs(playerScreenPosition.x - window.innerWidth / 2) < 1.5 &&
-      Math.abs(playerScreenPosition.y - window.innerHeight / 2) < 1.5;
-    if (!bootCover.destroyed && cameraReady && playerOnCamera) {
+    // Near the map edge the camera stops and the player is off centre, so only
+    // the camera decides when the cover goes away.
+    if (!bootCover.destroyed && cameraReady) {
       bootReadyFrames += 1;
       if (bootReadyFrames >= 1) {
         bootCover.visible = false;
@@ -6047,16 +6238,20 @@ async function bootstrap() {
     }
     const baseScreen = base.toGlobal({ x: 0, y: 0 });
     const playerScreen = player.toGlobal({ x: 0, y: -105 });
-    const baseOnScreen =
-      baseScreen.x >= 0 &&
-      baseScreen.x <= window.innerWidth &&
-      baseScreen.y >= 0 &&
-      baseScreen.y <= window.innerHeight;
-    nestOffscreenElapsed = baseOnScreen ? 0 : nestOffscreenElapsed + dt;
-    const showNestNavigation = nestOffscreenElapsed >= 15;
-    const nestIndicatorActive =
-      getActiveTutorialTarget() === "NEST" ||
-      (getActiveTutorialTarget() === null && showNestNavigation);
+    const tutorialPosition = getTutorialTargetPosition(rivalThreat);
+    const isIdle =
+      time - Math.max(lastEggPickupTime, lastDepositTime, lastPurchaseTime, lastEvolutionTime) >=
+      GUIDANCE_CONFIG.idleDelay;
+    const guideTarget =
+      !tutorialPosition && isIdle && !depositing && !evolving
+        ? chooseGuideTarget(getGuideCandidates(rivalThreat))
+        : null;
+    if (!guideTarget) guideEgg = null;
+    const indicatorType = tutorialPosition
+      ? getActiveTutorialTarget()
+      : (guideTarget?.type ?? null);
+    const indicatorPosition = tutorialPosition ?? guideTarget?.position ?? null;
+    const nestIndicatorActive = indicatorType === "NEST";
     if (nestIndicatorActive && !nestGuidanceWasActive) {
       nestGuidanceActivationCount += 1;
     }
@@ -6065,45 +6260,16 @@ async function bootstrap() {
       nestIndicatorActive &&
       (levelManager.activeId === "water-world" ||
         nestGuidanceActivationCount >= 2);
-    const tutorialWorldTarget = nestIndicatorActive
-      ? base.position
-      : getActiveTutorialTarget() === "EGG" && tutorialEgg
-        ? tutorialEgg.position
-        : getActiveTutorialTarget() === "UPGRADE"
-          ? upgradeStation.position
-          : getActiveTutorialTarget() === "ENEMY" && tutorialEnemy
-            ? tutorialEnemy.container.position
-              : getActiveTutorialTarget() === "BUSH" && hideTutorialBush
-                ? {
-                    x: hideTutorialBush.x,
-                    y: hideTutorialBush.y - hideTutorialBush.height * 0.44,
-                  }
-                : getActiveTutorialTarget() === "GOLD_MINE"
-                  ? goldMineSystem.getPosition()
-                : getActiveTutorialTarget() === "MAGNET"
-                  ? (() => {
-                      const magnetEntity = normalPowerUpEntities.get(
-                        SpecialEggType.Magnet,
-                      );
-                      return magnetEntity
-                        ? {
-                            x: magnetEntity.container.x,
-                            y: magnetEntity.baseY,
-                          }
-                        : null;
-                    })()
-                  : null;
-    const targetScreen = tutorialWorldTarget
-      ? world.toGlobal(tutorialWorldTarget)
+    const targetScreen = indicatorPosition
+      ? world.toGlobal(indicatorPosition)
       : baseScreen;
     // The upgrade target indicator must never render over the upgrade screen.
-    const hasIndicator =
-      !upgradeMenuOpen && (Boolean(getActiveTutorialTarget()) || showNestNavigation);
+    const hasIndicator = !upgradeMenuOpen && indicatorType !== null;
     directionalArrowTrail.update(
       {
         visible: hasIndicator && !useLegacyNestIndicator,
-        target: tutorialWorldTarget,
-        type: nestIndicatorActive ? "NEST" : getActiveTutorialTarget(),
+        target: indicatorPosition,
+        type: indicatorType,
       },
       player.position.x,
       player.position.y,
@@ -6112,8 +6278,8 @@ async function bootstrap() {
     baseIndicator.visible = hasIndicator;
     baseArrow.visible = useLegacyNestIndicator;
     baseIndicatorText.visible = nestIndicatorActive;
-    tutorialIndicatorLabel.visible =
-      Boolean(getActiveTutorialTarget()) && getActiveTutorialTarget() !== "NEST";
+    tutorialIndicatorLabel.visible = indicatorType !== null && !nestIndicatorActive;
+    if (indicatorType) tutorialIndicatorLabel.text = INDICATOR_LABELS[indicatorType];
     if (hasIndicator) {
       const centerX = window.innerWidth / 2;
       const centerY = window.innerHeight / 2;
@@ -6164,12 +6330,7 @@ async function bootstrap() {
           ),
         );
       }
-      baseIndicator.rotation = Math.atan2(
-        targetScreen.y - baseIndicator.y,
-        targetScreen.x - baseIndicator.x,
-      );
-      baseIndicatorText.rotation = -baseIndicator.rotation;
-      tutorialIndicatorLabel.rotation = -baseIndicator.rotation;
+      layoutIndicator(targetScreen);
     }
   });
 }
