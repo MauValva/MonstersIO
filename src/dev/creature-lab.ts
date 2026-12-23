@@ -1,4 +1,5 @@
 import { Application, Text } from "pixi.js";
+import { readLoadCount, showLoad } from "./creature-load";
 import type { CreatureClipName } from "../systems/creatures/creature-data";
 import { CreatureView, loadCreatureResource } from "../systems/creatures/creature-view";
 
@@ -110,11 +111,16 @@ function showPlayback(app: Application, creatures: LabCreature[]): void {
 }
 
 async function main(): Promise<void> {
-  const capture = readCapture(new URLSearchParams(window.location.search));
+  const params = new URLSearchParams(window.location.search);
+  const capture = readCapture(params);
+  const count = readLoadCount(params);
+  if (count !== undefined && !capture) throw new Error("Informe o bicho no modo de carga.");
   const app = new Application();
   await app.init({ autoStart: false, background: BACKGROUND, preference: "webgl", antialias: false });
   document.querySelector("#stage")!.append(app.canvas);
-  if (capture) {
+  if (capture && count !== undefined) {
+    await showLoad(app, capture.bicho, capture.evo, count);
+  } else if (capture) {
     showCapture(app, await loadLabCreature(capture.bicho, capture.evo), capture);
   } else {
     const creatures = await Promise.all(SPECIES.flatMap((bicho) =>
