@@ -1,7 +1,7 @@
 import { Assets, Container, Matrix, Mesh, MeshGeometry, Rectangle, Sprite, Texture } from "pixi.js";
-import { CREATURE_CHANNELS, decodeCreatureData } from "./creature-data";
+import { CREATURE_CHANNELS, decodeCreatureData, getCreatureClip } from "./creature-data";
 import type { CreatureClipName, CreatureData } from "./creature-data";
-import { alignSpinForBlend, blendPose, buildMatrices, partAlpha, sampleChannels, sampleVertices } from "./creature-pose";
+import { alignSpinForBlend, blendPose, buildMatrices, clampClipCycles, partAlpha, sampleChannels, sampleVertices } from "./creature-pose";
 
 const BLEND_SECONDS = 0.15;
 
@@ -97,7 +97,8 @@ export class CreatureView {
   private readonly targetChannels: Float64Array;
   private clip: CreatureClipName = "idle";
   private cycles = 0;
-  private blendElapsed = BLEND_SECONDS;
+  private blendDuration = 0;
+  private blendElapsed = 0;
 
   constructor(resource: CreatureResource) {
     this.data = resource.data;
@@ -114,38 +115,57 @@ export class CreatureView {
 
   /** Apply an exact pose (t in cycles), without a transition. */
   seek(clip: CreatureClipName, t: number, turn: number): void {
+    const motion = getCreatureClip(this.data, clip);
     this.clip = clip;
-    this.cycles = t;
-    this.blendElapsed = BLEND_SECONDS;
+    this.cycles = motion.loop ? t : clampClipCycles(t);
+    this.blendDuration = 0;
     this.draw(turn);
   }
 
   /** Advance by dt seconds, with speed in 1x px/s and turn in [-1, 1]. */
   update(dt: number, { speed, turn }: { speed: number; turn: number }): void {
     const clip = speed > 0 ? "walk" : "idle";
-    if (this.clip !== clip) this.startBlend(clip, turn);
     const naturalSpeed = this.data.walk.speed;
     const rhythm = clip === "walk" && naturalSpeed !== null ? speed / naturalSpeed : 1;
-    this.cycles += dt * rhythm / this.data[clip].dur;
-    this.blendElapsed = Math.min(this.blendElapsed + dt, BLEND_SECONDS);
+    this.advance(dt, clip, rhythm, turn, BLEND_SECONDS);
+  }
+
+  /** Play a named clip; a negative rhythm reverses it without restarting the current clip. */
+  play(dt: number, clip: CreatureClipName, { rhythm = 1, blendSeconds = 0 } = {}): void {
+    if (!Number.isFinite(rhythm) || !Number.isFinite(blendSeconds) || blendSeconds < 0) {
+      throw new Error("Creature playback needs a finite rhythm and nonnegative finite blendSeconds");
+    }
+    this.advance(dt, clip, rhythm, 0, blendSeconds);
+  }
+
+  private advance(dt: number, clip: CreatureClipName, rhythm: number, turn: number, blendSeconds: number): void {
+    const motion = getCreatureClip(this.data, clip);
+    if (this.clip !== clip) {
+      const start = !motion.loop && rhythm < 0 ? 1 : 0;
+      this.startBlend(clip, turn, start, blendSeconds);
+    }
+    this.cycles += dt * rhythm / motion.dur;
+    if (!motion.loop) this.cycles = clampClipCycles(this.cycles);
+    this.blendElapsed = Math.min(this.blendElapsed + dt, this.blendDuration);
     this.draw(turn);
   }
 
-  private startBlend(clip: CreatureClipName, turn: number): void {
+  private startBlend(clip: CreatureClipName, turn: number, start: number, duration: number): void {
     // Start from the visible pose, including when the previous transition is interrupted.
     this.fromChannels.set(this.channels);
-    sampleChannels(this.data, clip, 0, turn, this.targetChannels);
+    sampleChannels(this.data, clip, start, turn, this.targetChannels);
     alignSpinForBlend(this.data, this.fromChannels, this.targetChannels);
     for (const part of this.drawParts) {
       if (part?.type === "mesh") part.from.set(part.geometry.positions);
     }
     this.clip = clip;
-    this.cycles = 0;
+    this.cycles = start;
+    this.blendDuration = duration;
     this.blendElapsed = 0;
   }
 
   private draw(turn: number): void {
-    const weight = this.blendElapsed / BLEND_SECONDS;
+    const weight = this.blendDuration === 0 ? 1 : this.blendElapsed / this.blendDuration;
     sampleChannels(this.data, this.clip, this.cycles, turn, this.targetChannels);
     blendPose(this.fromChannels, this.targetChannels, weight, this.channels);
     buildMatrices(this.data, this.channels, this.matrices);

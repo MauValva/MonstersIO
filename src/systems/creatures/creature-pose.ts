@@ -1,4 +1,4 @@
-import { CREATURE_CHANNELS } from "./creature-data";
+import { CREATURE_CHANNELS, EXTRA_CREATURE_CLIPS, getCreatureClip } from "./creature-data";
 import type { CreatureClipName, CreatureCurve, CreatureData } from "./creature-data";
 
 type PoseBuffer = Float32Array | Float64Array;
@@ -8,6 +8,10 @@ const ROTATION_CHANNEL = CREATURE_CHANNELS.indexOf("rot");
 const ALPHA_CHANNEL = CREATURE_CHANNELS.indexOf("alpha");
 const MATRIX_SIZE = 6;
 const DEFAULT_CHANNELS = [0, 0, 0, 1, 1, 1] as const;
+
+export function clampClipCycles(cycles: number): number {
+  return Math.max(0, Math.min(cycles, 1));
+}
 
 export function sampleCurve(curve: CreatureCurve, t: number): number {
   let left = 0;
@@ -31,8 +35,9 @@ export function sampleCurve(curve: CreatureCurve, t: number): number {
 export function sampleChannels(
   data: CreatureData, clipName: CreatureClipName, cycles: number, turn: number, out: PoseBuffer,
 ): void {
-  const clip = data[clipName];
-  const phase = cycles - Math.floor(cycles);
+  const clip = getCreatureClip(data, clipName);
+  const spinCycles = clip.loop ? cycles : clampClipCycles(cycles);
+  const phase = clip.loop ? cycles - Math.floor(cycles) : spinCycles;
   for (let i = 0; i < clip.parts.length; i++) {
     const part = clip.parts[i];
     const turnChannels = data.turn[i].channels;
@@ -41,7 +46,7 @@ export function sampleChannels(
       const curve = part.curves[channel];
       const value = curve === undefined ? DEFAULT_CHANNELS[channel] : sampleCurve(curve, phase);
       out[offset + channel] = value + turnChannels[channel] * turn
-        + (channel === ROTATION_CHANNEL ? part.spin * cycles : 0);
+        + (channel === ROTATION_CHANNEL ? part.spin * spinCycles : 0);
     }
   }
 }
@@ -54,7 +59,8 @@ export function partAlpha(channels: PoseBuffer, partIndex: number): number {
 /** Rebase spin once at transition start so crossing 180° mid-blend cannot flip the path. */
 export function alignSpinForBlend(data: CreatureData, from: PoseBuffer, to: PoseBuffer): void {
   for (let part = 0; part < data.parts.length; part++) {
-    if (data.idle.parts[part].spin === 0 && data.walk.parts[part].spin === 0) continue;
+    if (data.idle.parts[part].spin === 0 && data.walk.parts[part].spin === 0
+      && !EXTRA_CREATURE_CLIPS.some((name) => (data[name]?.parts[part].spin ?? 0) !== 0)) continue;
     const i = part * CHANNEL_COUNT + ROTATION_CHANNEL;
     const delta = to[i] - from[i];
     const shortest = ((delta + 180) % 360 + 360) % 360 - 180;
@@ -123,15 +129,19 @@ export function sampleVertices(
   data: CreatureData, clipName: CreatureClipName, partIndex: number,
   cycles: number, turn: number, out: PoseBuffer,
 ): void {
-  const mesh = data[clipName].parts[partIndex].mesh;
+  const clip = getCreatureClip(data, clipName);
+  const mesh = clip.parts[partIndex].mesh;
   if (mesh === undefined) throw new Error(`Creature part ${partIndex} is not a mesh`);
   const turnMesh = data.turn[partIndex].mesh;
   const count = mesh.pose.length;
-  const frame = (cycles - Math.floor(cycles)) * count;
+  const frame = clip.loop
+    ? (cycles - Math.floor(cycles)) * count
+    : clampClipCycles(cycles) * (count - 1);
   const frameIndex = Math.floor(frame);
   const weight = frame - frameIndex;
   const start = mesh.pose[frameIndex % count] * mesh.stride;
-  const end = mesh.pose[(frameIndex + 1) % count] * mesh.stride;
+  const next = clip.loop ? (frameIndex + 1) % count : Math.min(frameIndex + 1, count - 1);
+  const end = mesh.pose[next] * mesh.stride;
   for (let i = 0; i < mesh.stride; i++) {
     const from = mesh.xy[start + i];
     const to = mesh.xy[end + i];

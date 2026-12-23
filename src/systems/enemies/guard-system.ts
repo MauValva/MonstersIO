@@ -1,16 +1,16 @@
-import { Container, Graphics, type Text } from "pixi.js";
+import { Container, type Text } from "pixi.js";
 import { PLAYABLE_BOUNDS } from "../../config/game-config";
 import { GUARD } from "../../config/guard";
 import type { Point } from "../../game/types";
 import type { EggSource } from "../eggs/egg-system";
 import { findFreePlace } from "../guidance/free-place";
-import { drawGuardCrab, type GuardArtState } from "./guard-art";
+import { createGuardViewFactory } from "./guard-view";
 
 export type GuardPhase = "patrol" | "warn" | "chase" | "return";
 
 export type Guard = {
   container: Container;
-  art: Graphics;
+  view: ReturnType<ReturnType<typeof createGuardViewFactory>>;
   alert: Text;
   post: Point;
   phase: GuardPhase;
@@ -57,13 +57,6 @@ const { left, right, top, bottom } = PLAYABLE_BOUNDS;
 const mapWidth = right - left;
 const mapHeight = bottom - top;
 const edgeInset = GUARD.chaseRadius + GUARD.waterClearance;
-
-const PHASE_ART: Record<GuardPhase, GuardArtState> = {
-  patrol: "walk",
-  warn: "warn",
-  chase: "chase",
-  return: "walk",
-};
 
 function collectForbidden(
   deps: GuardSystemDependencies,
@@ -139,7 +132,10 @@ function findPost(
   return null;
 }
 
-export function createGuardSystem(deps: GuardSystemDependencies) {
+export function createGuardSystem(
+  deps: GuardSystemDependencies,
+  createView = createGuardViewFactory(),
+) {
   const guards: Guard[] = [];
   let retryAt: number | null = null;
 
@@ -178,17 +174,16 @@ export function createGuardSystem(deps: GuardSystemDependencies) {
 
   function createGuard(post: Point): Guard {
     const container = new Container();
-    const art = new Graphics();
-    art.scale.set(GUARD.artSize / 140);
+    const view = createView();
     const alert = deps.label("!", 56, 0xffe45c);
     alert.anchor.set(0.5);
     alert.position.set(0, -GUARD.artSize * 0.72);
     alert.visible = false;
-    container.addChild(art, alert);
+    container.addChild(view.container, alert);
     deps.world.addChild(container);
     const guard: Guard = {
       container,
-      art,
+      view,
       alert,
       post: { ...post },
       phase: "patrol",
@@ -216,6 +211,7 @@ export function createGuardSystem(deps: GuardSystemDependencies) {
 
   function removeGuard(guard: Guard) {
     releasePostEggs(guard);
+    guard.view.destroy();
     guard.container.removeFromParent();
     guard.container.destroy({ children: true });
   }
@@ -434,11 +430,17 @@ export function createGuardSystem(deps: GuardSystemDependencies) {
     }
     const player = deps.getPlayerPosition();
     for (const guard of guards) {
+      const { x, y } = guard.container.position;
       updateGuard(guard, dt, player, rivalChasing);
       updatePostEggs(guard, dt, player);
-      const artState =
-        guard.closeRemaining > 0 ? "close" : PHASE_ART[guard.phase];
-      drawGuardCrab(guard.art, artState, guard.facing, time);
+      guard.view.update(dt, {
+        phase: guard.phase,
+        closeRemaining: guard.closeRemaining,
+        facing: guard.facing,
+        time,
+        movement: { x: guard.container.x - x, y: guard.container.y - y },
+        toPlayer: { x: player.x - guard.container.x, y: player.y - guard.container.y },
+      });
     }
   }
 

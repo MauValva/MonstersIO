@@ -26,6 +26,11 @@ export const PLAYER_BEE_ASSETS = Array.from({ length: PLAYER_BEE_EVOLUTIONS }, (
   return [`${stem}.anim.json`, `${stem}.json`, `${stem}.png`];
 }).flat();
 
+export const GUARD_CRAB_DIRECTORY = "./assets/creatures/caranguejo";
+export const GUARD_CRAB_ASSETS = [".png", ".json", ".anim.json"].map(
+  (extension) => `${GUARD_CRAB_DIRECTORY}/evo1${extension}`,
+);
+
 export const WATER_WORLD_EVOLUTION_ASSETS = [
   './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_01.png',
   './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_02.png',
