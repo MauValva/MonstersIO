@@ -6011,11 +6011,9 @@ async function bootstrap() {
       player.visible &&
       Math.abs(camera.x - cameraTarget.x) < 0.5 &&
       Math.abs(camera.y - cameraTarget.y) < 0.5;
-    const playerScreenPosition = player.toGlobal({ x: 0, y: 0 });
-    const playerOnCamera =
-      Math.abs(playerScreenPosition.x - window.innerWidth / 2) < 1.5 &&
-      Math.abs(playerScreenPosition.y - window.innerHeight / 2) < 1.5;
-    if (!bootCover.destroyed && cameraReady && playerOnCamera) {
+    // Near the map edge the camera stops and the player is off centre, so only
+    // the camera decides when the cover goes away.
+    if (!bootCover.destroyed && cameraReady) {
       bootReadyFrames += 1;
       if (bootReadyFrames >= 1) {
         bootCover.visible = false;
