@@ -28,6 +28,7 @@ import { createEggSystem } from "./systems/eggs/egg-system";
 import { createStackVisualController } from "./systems/eggs/stack-visual-controller";
 import { createSessionTelemetry } from "./systems/pacing/session-telemetry";
 import { createEnemySystem } from "./systems/enemies/enemy-system";
+import { createGuardSystem } from "./systems/enemies/guard-system";
 import {
   createPlayerSystem,
   WATER_WORLD_MONSTER_SCALE,
@@ -2411,6 +2412,26 @@ async function bootstrap() {
   let joystickCenter: Point = { x: 0, y: 0 };
   let joystickActive = false;
 
+  const guardSystem = createGuardSystem({
+    world,
+    eggLayer,
+    eggSystem,
+    getPlayerPosition: () => player.position,
+    getPlayerVisible: () => !playerHidden,
+    getPlayerEvolution: () => progression.stageIndex + 1,
+    getWorldId: () => levelManager.activeId ?? "",
+    getPlayerNest: () => getActiveLevelDesign().nest.position,
+    getRivalNests: () => getActiveLevelDesign().rivals.bases,
+    getHideouts: () => [
+      ...(getActiveLevelDesign().hideouts ?? []),
+      ...getActiveBushes().map((bush) => ({ x: bush.x, y: bush.y })),
+    ],
+    getMinePositions: () => [GOLD_MINE_CONFIG.center, ...GOLD_MINE_CONFIG.spawnLocations],
+    getStageIndex: () => progression.stageIndex,
+    getTime: () => time,
+    label,
+  });
+
   const enemySystem = createEnemySystem({
     world,
     eggLayer,
@@ -2423,6 +2444,7 @@ async function bootstrap() {
     getTime: () => time,
     getCarriedEggScale,
     getPlayerEvolution: () => progression.stageIndex + 1,
+    isGuardEngaged: () => guardSystem.isEngaged(),
     onRivalGrowth: (position) => {
       const { x, y } = world.toGlobal(position);
       const margin = RIVAL_SETTINGS.growthSoundScreenMargin;
@@ -5044,6 +5066,7 @@ async function bootstrap() {
     // The player, camera, HUD and shared session remain alive. Everything
     // below is transient state owned by the current world instance.
     enemySystem.clear();
+    guardSystem.clear();
     getActiveTutorialSystem().exit();
     tutorialEnemy = null;
     thief = null;
@@ -5223,6 +5246,7 @@ async function bootstrap() {
       restoredFromSave = true;
     }
     enemySystem.resetForScene(design.rivals);
+    guardSystem.resetForScene();
     pacingDirector.reset(design.pacing.director);
     playerSystem.redraw();
     getActiveTutorialSystem().enter();
@@ -5825,6 +5849,9 @@ async function bootstrap() {
       hideTutorialBush = getNearestBush();
       setTutorialTarget("BUSH");
     }
+    if (!progression.isPortalCompleted) {
+      guardSystem.update(dt, activeChaser !== null);
+    }
     if (rivalsActive) {
       enemySystem.updateAI(
         dt,
@@ -5991,6 +6018,7 @@ async function bootstrap() {
         depositing = false;
         if (delivery.portalReady && progression.completePortal()) {
           enemySystem.clear();
+          guardSystem.clear();
           // Deposit completion, not portal reveal, completes the current world.
           // The transition is queued once and cannot be duplicated by input.
           milestones.reach(`portal:${getActiveLevelDesign().worldId}`);

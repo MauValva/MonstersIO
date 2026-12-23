@@ -41,7 +41,7 @@ export type EnemyEggApi = {
   spawnEgg: (position: Point, stageIndex: number) => Container;
   getEggData: (egg: Container) => {
     type: "NORMAL" | "COIN";
-    source: "WORLD" | "CLUSTER" | "FUGITIVE" | "FUGITIVE_JACKPOT" | "GOLD_MINE";
+    source: "WORLD" | "CLUSTER" | "FUGITIVE" | "FUGITIVE_JACKPOT" | "GOLD_MINE" | "GUARD_POST";
   };
   addCarriedEgg: (egg: Container) => void;
   takeCarriedEggs: (predicate: (egg: Container) => boolean) => Container[];
@@ -73,6 +73,7 @@ export type EnemySystemDependencies = {
   onPlayerRobbed: (thief: Enemy) => void;
   onEnemyCollectedEgg: () => void;
   onPlayerCarriedCountChanged: (count: number) => void;
+  isGuardEngaged?: () => boolean;
   getRivalLayout?: () => WorldRivalLayout;
   getRivalVisuals?: () => EnemyVisualSet;
 };
@@ -90,8 +91,9 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     if (deps.eggSystem.isDroppedEgg(egg)) return false;
     const data = deps.eggSystem.getEggData(egg);
     // Only the regular egg layer is eligible for rivals. The explicit
-    // source guard keeps the fugitive/event payout path isolated as well.
-    return (data.type === "NORMAL" || data.type === "COIN") && data.source !== "FUGITIVE";
+    // source guard keeps the fugitive/event payout and guard post paths isolated.
+    return (data.type === "NORMAL" || data.type === "COIN") &&
+      data.source !== "FUGITIVE" && data.source !== "GUARD_POST";
   };
 
   function setNestArtSize(nestArt: Sprite, preserveAspectRatio: boolean) {
@@ -249,7 +251,8 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
   }
 
   function canChase(enemy: Enemy) {
-    return !enemy.depositing && deps.getTime() >= enemy.dazedUntil && !isReturningToBecomeKing(enemy);
+    return !enemy.depositing && deps.getTime() >= enemy.dazedUntil &&
+      !isReturningToBecomeKing(enemy) && !deps.isGuardEngaged?.();
   }
 
   function moveToward(enemy: Enemy, destination: Point, step: number) {

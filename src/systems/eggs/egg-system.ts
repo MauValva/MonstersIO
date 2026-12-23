@@ -16,7 +16,7 @@ type EggHideAnimation = {
 type BushLayoutState = "TRAIL" | "COMPACTING" | "COMPACT" | "RELEASING";
 
 export type EggType = "NORMAL" | "COIN";
-export type EggSource = "WORLD" | "CLUSTER" | "FUGITIVE" | "FUGITIVE_JACKPOT" | "GOLD_MINE";
+export type EggSource = "WORLD" | "CLUSTER" | "FUGITIVE" | "FUGITIVE_JACKPOT" | "GOLD_MINE" | "GUARD_POST";
 export type EggData = {
   type: EggType;
   coinValue: number;
@@ -151,8 +151,13 @@ export function createEggSystem(deps: EggSystemDependencies) {
     }
   }
 
-  function isActiveWorldEgg(egg: Container) {
+  function isLayerEgg(egg: Container) {
     return egg.visible && egg.parent === deps.eggLayer && !droppedEggs.isDroppedEgg(egg);
+  }
+
+  function isActiveWorldEgg(egg: Container) {
+    // Guard post eggs belong to the guard, not to the map egg goal.
+    return isLayerEgg(egg) && eggData.get(egg)?.source !== "GUARD_POST";
   }
 
   function canPlayerCollectEgg(egg: Container) {
@@ -273,7 +278,7 @@ export function createEggSystem(deps: EggSystemDependencies) {
   function updateWorldEggMotion(dt: number, time: number) {
     droppedEggs.update(dt, releaseEgg);
     for (const egg of eggs) {
-      if (!isActiveWorldEgg(egg)) continue;
+      if (!isLayerEgg(egg)) continue;
       const motion = eggMotion.get(egg);
       const sprite = egg.children[0];
       if (!motion || !(sprite instanceof Sprite)) continue;
