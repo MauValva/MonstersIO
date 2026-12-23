@@ -5,8 +5,9 @@ type PoseBuffer = Float32Array | Float64Array;
 
 const CHANNEL_COUNT = CREATURE_CHANNELS.length;
 const ROTATION_CHANNEL = CREATURE_CHANNELS.indexOf("rot");
+const ALPHA_CHANNEL = CREATURE_CHANNELS.indexOf("alpha");
 const MATRIX_SIZE = 6;
-const DEFAULT_CHANNELS = [0, 0, 0, 1, 1] as const;
+const DEFAULT_CHANNELS = [0, 0, 0, 1, 1, 1] as const;
 
 export function sampleCurve(curve: CreatureCurve, t: number): number {
   let left = 0;
@@ -26,7 +27,7 @@ export function sampleCurve(curve: CreatureCurve, t: number): number {
   return startValue + (endValue - startValue) * ((t - start) / (end - start));
 }
 
-/** Writes [x, y, rot (degrees), sx, sy] per part. cycles is total time divided by clip dur. */
+/** Writes [x, y, rot (degrees), sx, sy, alpha] per part. cycles is total time divided by clip dur. */
 export function sampleChannels(
   data: CreatureData, clipName: CreatureClipName, cycles: number, turn: number, out: PoseBuffer,
 ): void {
@@ -43,6 +44,11 @@ export function sampleChannels(
         + (channel === ROTATION_CHANNEL ? part.spin * cycles : 0);
     }
   }
+}
+
+/** Opacity of the part's own drawing; its children do not inherit it. */
+export function partAlpha(channels: PoseBuffer, partIndex: number): number {
+  return channels[partIndex * CHANNEL_COUNT + ALPHA_CHANNEL];
 }
 
 /** Rebase spin once at transition start so crossing 180° mid-blend cannot flip the path. */

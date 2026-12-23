@@ -1,4 +1,4 @@
-export const CREATURE_CHANNELS = ["x", "y", "rot", "sx", "sy"] as const;
+export const CREATURE_CHANNELS = ["x", "y", "rot", "sx", "sy", "alpha"] as const;
 
 export type CreatureClipName = "idle" | "walk";
 export type CreatureCurve = readonly (readonly [number, number])[];
@@ -217,6 +217,14 @@ function readMesh(value: unknown, stride: number, unit: number, path: string): C
   return { xy, stride, pose: indices(data.pose, rows.length, `${path}.pose`) };
 }
 
+/** Opacity applies only to the part's own drawing, so a group cannot have it. */
+function checkAlpha(channels: unknown, part: CreaturePart, path: string): void {
+  if (channels === undefined || !Object.hasOwn(object(channels, path), "alpha")) return;
+  if (part.type === "group") invalid(path, "omitted on a part that draws nothing");
+  const curve = readCurve(object(channels, path).alpha, path);
+  if (curve.some(([, value]) => value < 0 || value > 1)) invalid(path, "within [0, 1]");
+}
+
 function readClip(
   data: Record<string, unknown>, path: CreatureClipName,
   parts: readonly CreaturePart[], unit: number,
@@ -225,6 +233,7 @@ function readClip(
   const curves = object(data.curves, `${path}.curves`);
   const spin = Object.hasOwn(data, "spin") ? object(data.spin, `${path}.spin`) : {};
   const mesh = object(data.mesh, `${path}.mesh`);
+  for (const part of parts) checkAlpha(curves[part.name], part, `${path}.curves.${part.name}.alpha`);
   return {
     dur,
     parts: parts.map((part) => ({

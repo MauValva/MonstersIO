@@ -1,7 +1,7 @@
 import { Assets, Container, Matrix, Mesh, MeshGeometry, Rectangle, Sprite, Texture } from "pixi.js";
 import { CREATURE_CHANNELS, decodeCreatureData } from "./creature-data";
 import type { CreatureClipName, CreatureData } from "./creature-data";
-import { alignSpinForBlend, blendPose, buildMatrices, sampleChannels, sampleVertices } from "./creature-pose";
+import { alignSpinForBlend, blendPose, buildMatrices, partAlpha, sampleChannels, sampleVertices } from "./creature-pose";
 
 const BLEND_SECONDS = 0.15;
 
@@ -156,6 +156,7 @@ export class CreatureView {
       const m = this.matrices;
       this.matrix.set(m[i], m[i + 1], m[i + 2], m[i + 3], m[i + 4], m[i + 5]);
       part.node.setFromMatrix(this.matrix);
+      part.node.alpha = partAlpha(this.channels, index);
       if (part.type === "mesh") {
         sampleVertices(this.data, this.clip, index, this.cycles, turn, part.target);
         blendPose(part.from, part.target, weight, part.geometry.positions);

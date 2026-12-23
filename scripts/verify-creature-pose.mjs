@@ -9,7 +9,7 @@ registerHooks({
   },
 });
 const {
-  alignSpinForBlend, blendPose, buildMatrices, sampleChannels, sampleCurve, sampleVertices,
+  alignSpinForBlend, blendPose, buildMatrices, partAlpha, sampleChannels, sampleCurve, sampleVertices,
 } = await import("../src/systems/creatures/creature-pose.ts");
 
 const document = {
@@ -23,7 +23,7 @@ const document = {
   ],
   idle: {
     dur: 1,
-    curves: { child: { x: [[0, 0], [0.5, 4], [1, 0]] }, root: { rot: [[0, 90]] } },
+    curves: { child: { x: [[0, 0], [0.5, 4], [1, 0]], alpha: [[0, 0], [0.5, 0.8], [1, 0]] }, root: { rot: [[0, 90]] } },
     spin: { child: 90 },
     mesh: { child: { xy: [[0, 0, 2, 0, 0, 2], [8, 0, 8, 0, 8, 0]], pose: [0, 1] } },
   },
@@ -36,7 +36,7 @@ const document = {
 };
 
 const data = decodeCreatureData(document);
-const channels = new Float64Array(10);
+const channels = new Float64Array(12);
 const matrices = new Float64Array(12);
 const vertices = new Float32Array(6);
 
@@ -66,8 +66,13 @@ assert.deepEqual([...vertices], [2, 0, 3, 0, 2, 1], "right turn");
 sampleVertices(data, "idle", 0, 1, 0, vertices);
 assert.deepEqual([...vertices], [0, 0, 1, 0, 0, 1]);
 
-const walk = new Float64Array(10);
-const blended = new Float64Array(10);
+sampleChannels(data, "idle", 1.25, 0, channels);
+assert.equal(partAlpha(channels, 0), 0.4, "opacity follows its curve and wraps");
+assert.equal(partAlpha(channels, 1), 1, "opacity does not pass to other parts");
+sampleChannels(data, "idle", 0.25, 1, channels);
+
+const walk = new Float64Array(12);
+const blended = new Float64Array(12);
 sampleChannels(data, "walk", 0, 1, walk);
 blendPose(channels, walk, 0, blended);
 assert.deepEqual(blended, channels);
@@ -76,13 +81,14 @@ assert.deepEqual(blended, walk);
 blendPose(channels, walk, 0.5, blended);
 assert.equal(blended[0], 5.5);
 assert.equal(blended[2], 11.25);
+assert.equal(partAlpha(blended, 0), 0.7, "opacity blends between clips");
 
 sampleChannels(data, "idle", 19, 0, channels); // 1710° from accumulated spin
-walk[7] = 450; // The root does not spin and must still interpolate linearly.
+walk[8] = 450; // The root does not spin and must still interpolate linearly.
 alignSpinForBlend(data, channels, walk);
 blendPose(channels, walk, 0.5, blended);
 assert.equal(blended[2], -45, "spinning child takes the shortest path to 0°");
-assert.equal(blended[7], 270, "non-spinning root keeps the full rotation delta");
+assert.equal(blended[8], 270, "non-spinning root keeps the full rotation delta");
 sampleChannels(data, "idle", 19, 0, channels);
 alignSpinForBlend(data, walk, channels);
 blendPose(walk, channels, 0.5, blended);
@@ -106,5 +112,12 @@ assert.throws(
   () => decodeCreatureData({ ...document, parts: [document.parts[0], { ...document.parts[1], parent: "child" }] }),
   /parts.*parent must be acyclic/,
 );
+
+for (const [curves, message] of [
+  [{ child: { alpha: [[0, 1.5]] } }, /child.alpha must be within/],
+  [{ root: { alpha: [[0, 0.5]] } }, /root.alpha must be omitted/],
+]) {
+  assert.throws(() => decodeCreatureData({ ...document, idle: { ...document.idle, curves } }), message);
+}
 
 console.log("Creature pose checks passed");
