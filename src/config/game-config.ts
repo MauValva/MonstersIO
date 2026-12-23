@@ -3,8 +3,9 @@ import type { Point } from "../game/types";
 export const WORLD = { width: 6200, height: 8400, top: -4200, bottom: 4200 };
 export const CAMERA_ZOOM = 0.64;
 export const RIVALS_START_ACTIVE = false;
+export const BASE_PLAYER_SPEED = 280;
 export const OPENING_CHASE = {
-  // Slower than the player (280), so running away always works.
+  // Slower than the player, so running away always works.
   speed: 240,
   minimumCarriedEggs: 3,
 } as const;
@@ -220,7 +221,6 @@ export const INITIAL_EGG_POSITIONS: Point[] = [
 
 export const NEST_INTERACTION_RADIUS = 170;
 export const FOLLOW_DISTANCE = 68;
-export const ENEMY_EGG_CAPACITY = 8;
 export const DEBUG_OPEN_UPGRADE_MENU = false;
 
 export const UPGRADE_CONFIG = {

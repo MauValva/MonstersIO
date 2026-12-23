@@ -41,6 +41,7 @@ import {
 } from "./systems/pacing/pacing-director";
 import type { Point } from "./game/types";
 import {
+  BASE_PLAYER_SPEED,
   CAMERA_ZOOM,
   DEPOSIT_FEEDBACK,
   DEBUG_OPEN_UPGRADE_MENU,
@@ -63,6 +64,7 @@ import {
   WORLD,
   getStageVisualScale,
 } from "./config/game-config";
+import { RIVAL_SETTINGS } from "./config/rival-stages";
 import {
   createZoneRuntime,
   getAvailableZones,
@@ -1412,7 +1414,6 @@ async function bootstrap() {
     },
     debug: PACING_DIRECTOR_CONFIG.debug,
   });
-  const basePlayerSpeed = 280;
   type OpportunitySpawn = {
     positions: Point[];
     elapsed: number;
@@ -2414,6 +2415,15 @@ async function bootstrap() {
     getPlayerPosition: () => player.position,
     getTime: () => time,
     getCarriedEggScale,
+    getPlayerEvolution: () => progression.stageIndex + 1,
+    onRivalGrowth: (position) => {
+      const { x, y } = world.toGlobal(position);
+      const margin = RIVAL_SETTINGS.growthSoundScreenMargin;
+      if (x >= -margin && x <= app.screen.width + margin &&
+          y >= -margin && y <= app.screen.height + margin) {
+        evolutionRevealSfx();
+      }
+    },
     getWorldInterest: (enemyPosition): GoldMineInterest | null => {
       const mineInterest = goldMineSystem.getInterestTarget();
       const fugitiveTarget =
@@ -4979,7 +4989,7 @@ async function bootstrap() {
       getActiveLevelDesign().fugitive.enabled
     ) {
       fugitiveSystem.spawnBatch(getGrassLevel8FugitivePositions(), {
-        speedBonus: Math.max(0, upgrades.speed - basePlayerSpeed),
+        speedBonus: Math.max(0, upgrades.speed - BASE_PLAYER_SPEED),
       });
       grassLevel8FugitivesTriggered = true;
       sessionTelemetry.record(time, "FUGITIVE_SPAWNED", "MACRO", "GRASS_LEVEL_8");
@@ -5181,7 +5191,7 @@ async function bootstrap() {
       currency = restoredWorld.currency;
       upgradePoints = restoredWorld.upgradePoints;
       playerCollected = restoredWorld.playerCollected;
-      upgradeLevels.speed = Math.max(0, Math.round((restoredWorld.upgrades.speed - 280) / 45));
+      upgradeLevels.speed = Math.max(0, Math.round((restoredWorld.upgrades.speed - BASE_PLAYER_SPEED) / 45));
       upgradeLevels.pickupRadius = Math.max(0, Math.round((restoredWorld.upgrades.pickupRadius - 92) / 18));
       playerSystem.upgrades.speed = restoredWorld.upgrades.speed;
       playerSystem.upgrades.pickupRadius = restoredWorld.upgrades.pickupRadius;

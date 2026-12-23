@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
-import { PLAYABLE_BOUNDS, STAGES } from "../../config/game-config";
+import { BASE_PLAYER_SPEED, PLAYABLE_BOUNDS, STAGES } from "../../config/game-config";
 
 export type PlayerUpgrades = { speed: number; pickupRadius: number };
 
@@ -29,7 +29,7 @@ const LOWERED_EVOLUTION_INDICES = new Set([3, 4, 5]);
 const LOWERED_EVOLUTION_OFFSET = 12;
 
 const INITIAL_PLAYER_UPGRADES: Readonly<PlayerUpgrades> = {
-  speed: 280,
+  speed: BASE_PLAYER_SPEED,
   pickupRadius: 92,
 };
 

@@ -1,7 +1,9 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
-import { ENEMY_EGG_CAPACITY, OPENING_CHASE, PLAYABLE_BOUNDS, FOLLOW_DISTANCE } from "../../config/game-config";
+import { OPENING_CHASE, PLAYABLE_BOUNDS, FOLLOW_DISTANCE } from "../../config/game-config";
+import { RIVAL_SETTINGS, RIVAL_STAGES, type RivalStage } from "../../config/rival-stages";
 import type { Point } from "../../game/types";
 import type { WorldRivalLayout } from "../../levels/world-level-design";
+import { getRivalStage } from "./rival-stages";
 
 const CLOUD_SIZE_MULTIPLIER = 1.15;
 const ENEMY_ART_SIZE_MULTIPLIER = 1.25;
@@ -19,7 +21,9 @@ export type Enemy = {
   eggs: Container[];
   target: Container | null;
   interestTarget: Point | null;
-  speed: number;
+  stage: RivalStage;
+  growthGlow: Graphics;
+  growthElapsed: number | null;
   homeBase: Container;
   dazedUntil: number;
   collected: number;
@@ -53,6 +57,8 @@ export type EnemySystemDependencies = {
   getPlayerPosition: () => Point;
   getTime: () => number;
   getCarriedEggScale: () => number;
+  getPlayerEvolution: () => number;
+  onRivalGrowth: (position: Point) => void;
   getWorldInterest?: (enemyPosition: Point) => {
     position: Point;
     strength: number;
@@ -145,12 +151,17 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     setEnemyArtSize(art, preserveAspectRatio);
     body.visible = false;
     eyes.visible = false;
-    container.addChild(cloud, art, body, eyes);
+    const growthGlow = new Graphics()
+      .circle(0, -26, 94).fill({ color: 0xffe88a, alpha: 0.26 })
+      .circle(0, -26, 78).stroke({ color: 0xfff4b4, width: 5 });
+    growthGlow.alpha = 0;
+    container.addChild(growthGlow, cloud, art, body, eyes);
     deps.world.addChild(container);
     container.visible = false;
     return {
       container, body, eyes, art, cloud, eggs: [], target: null, interestTarget: null,
-      speed: 155, homeBase, dazedUntil: 0, collected: 0, depositing: false,
+      stage: getRivalStage("hatchling", deps.getPlayerEvolution(), 0),
+      growthGlow, growthElapsed: null, homeBase, dazedUntil: 0, collected: 0, depositing: false,
     };
   }
 
@@ -180,6 +191,11 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     ),
   );
   const enemyDepositAnimations: EnemyDepositAnimation[] = [];
+  let baseVisualScale = 1;
+
+  function applyVisualScale(enemy: Enemy) {
+    enemy.container.scale.set(baseVisualScale * RIVAL_STAGES[enemy.stage].scale);
+  }
 
   function updateVisuals(visuals: EnemyVisualSet) {
     const preserveAspectRatio = Boolean(visuals.preserveAspectRatio);
@@ -219,14 +235,15 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     openingChase: boolean,
   ) {
     if (enemy.depositing) return;
+    const { capacity, speed } = RIVAL_STAGES[enemy.stage];
     // A hidden player immediately cancels the chase. Do not keep an old egg
     // target selected while pursuing, otherwise the rival can continue along
     // the direction where the player disappeared.
     if (chasingPlayer) enemy.target = null;
     if (chasingPlayer) enemy.interestTarget = null;
     if (!chasingPlayer) enemy.interestTarget = null;
-    if (enemy.eggs.length >= ENEMY_EGG_CAPACITY) enemy.target = null;
-    if (!chasingPlayer && enemy.eggs.length < ENEMY_EGG_CAPACITY) {
+    if (enemy.eggs.length >= capacity) enemy.target = null;
+    if (!chasingPlayer && enemy.eggs.length < capacity) {
       let nearestDistance = enemy.target &&
         enemy.target.visible &&
         enemy.target.parent === deps.eggLayer &&
@@ -274,7 +291,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     }
     const destination = chasingPlayer
       ? deps.getPlayerPosition()
-      : enemy.eggs.length >= ENEMY_EGG_CAPACITY
+      : enemy.eggs.length >= capacity
         ? enemy.homeBase.position
         : enemy.target?.position ?? enemy.interestTarget;
     if (destination) {
@@ -283,9 +300,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       const d = Math.max(1, Math.hypot(dx, dy));
       // The opening chase is faster than the regular rival speed, so it reads
       // as a threat. Once it ends, the enemy returns to its regular speed.
-      const movementSpeed = openingChase
-        ? Math.max(enemy.speed, OPENING_CHASE.speed)
-        : enemy.speed;
+      const movementSpeed = openingChase ? OPENING_CHASE.speed : speed;
       enemy.container.x += (dx / d) * movementSpeed * dt;
       enemy.container.y += (dy / d) * movementSpeed * dt;
     }
@@ -306,7 +321,6 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       deps.world.addChildAt(egg, deps.world.getChildIndex(enemy.container));
     }
     if (enemy.eggs.length > 0 && Math.hypot(enemy.container.x - enemy.homeBase.x, enemy.container.y - enemy.homeBase.y) < 125) {
-      enemy.collected += enemy.eggs.length;
       enemy.depositing = true;
       enemyDepositAnimations.push({ enemy, eggs: [...enemy.eggs], elapsed: 0 });
       enemy.eggs.length = 0;
@@ -340,10 +354,20 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     }
   }
 
+  function takeStolenEggs(enemy: Enemy) {
+    if (!RIVAL_SETTINGS.limitStolenEggsByStage) {
+      return deps.eggSystem.takeCarriedEggs(isEnemyCollectibleEgg);
+    }
+    const room = RIVAL_STAGES[enemy.stage].capacity - enemy.eggs.length;
+    if (room <= 0) return [];
+    const tail = new Set(deps.eggSystem.carriedEggs.filter(isEnemyCollectibleEgg).slice(-room));
+    return deps.eggSystem.takeCarriedEggs((egg) => tail.has(egg));
+  }
+
   function resolveStealing() {
     let playerRecoveredEgg = false;
     for (const enemy of enemies) {
-      if (deps.getTime() >= enemy.dazedUntil) {
+      if (enemy.growthElapsed === null && deps.getTime() >= enemy.dazedUntil) {
         const enemyNearPlayer =
           Math.hypot(
             enemy.container.x - deps.getPlayerPosition().x,
@@ -355,10 +379,9 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
             (enemyNearPlayer ||
               Math.hypot(enemy.container.x - egg.x, enemy.container.y - egg.y) < 54)
         );
-        if (playerQueueEgg) {
-          enemy.eggs.push(...deps.eggSystem.takeCarriedEggs(
-            isEnemyCollectibleEgg,
-          ));
+        const stolen = playerQueueEgg ? takeStolenEggs(enemy) : [];
+        if (stolen.length > 0) {
+          enemy.eggs.push(...stolen);
           deps.onPlayerCarriedCountChanged(deps.eggSystem.carriedEggs.length);
           deps.onPlayerRobbed(enemy);
           if (enemy === enemies[0]) deps.onRedIntroSteal();
@@ -377,7 +400,41 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     return playerRecoveredEgg;
   }
 
+  function finishDelivery(enemy: Enemy, deliveredEggs: number) {
+    enemy.collected += deliveredEggs;
+    const nextStage = getRivalStage(enemy.stage, deps.getPlayerEvolution(), enemy.collected);
+    if (nextStage === enemy.stage) {
+      enemy.depositing = false;
+      return;
+    }
+    enemy.stage = nextStage;
+    enemy.container.position.copyFrom(enemy.homeBase.position);
+    enemy.growthElapsed = 0;
+    applyVisualScale(enemy);
+    deps.onRivalGrowth(enemy.container.position);
+  }
+
+  function updateGrowth(enemy: Enemy, dt: number) {
+    if (enemy.growthElapsed === null) return;
+    enemy.growthElapsed += dt;
+    const progress = Math.min(1, enemy.growthElapsed / RIVAL_SETTINGS.growthDuration);
+    const jump = Math.sin(progress * Math.PI);
+    enemy.container.pivot.y = jump * RIVAL_SETTINGS.growthJumpHeight;
+    enemy.growthGlow.alpha = jump;
+    if (progress === 1) {
+      clearGrowth(enemy);
+      enemy.depositing = false;
+    }
+  }
+
+  function clearGrowth(enemy: Enemy) {
+    enemy.growthElapsed = null;
+    enemy.container.pivot.y = 0;
+    enemy.growthGlow.alpha = 0;
+  }
+
   function updateDeposits(dt: number) {
+    for (const enemy of enemies) updateGrowth(enemy, dt);
     for (let i = enemyDepositAnimations.length - 1; i >= 0; i -= 1) {
       const animation = enemyDepositAnimations[i];
       animation.elapsed += dt;
@@ -392,15 +449,16 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       }
       if (animation.elapsed >= depositDuration + Math.max(0, animation.eggs.length - 1) * 0.055) {
         for (const egg of animation.eggs) deps.eggSystem.releaseEgg(egg);
-        animation.enemy.depositing = false;
+        finishDelivery(animation.enemy, animation.eggs.length);
         enemyDepositAnimations.splice(i, 1);
       }
     }
   }
 
   function refreshVisualScales(progressionScale: number) {
+    baseVisualScale = Math.min(1.16, 1 + (progressionScale - 1) * 0.3);
     for (const enemy of enemies) {
-      enemy.container.scale.set(Math.min(1.16, 1 + (progressionScale - 1) * 0.3));
+      applyVisualScale(enemy);
       for (const egg of enemy.eggs) {
         deps.eggSystem.setEggWorldSpriteScale(egg);
         egg.scale.set(deps.getCarriedEggScale() * 0.84);
@@ -416,6 +474,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       enemy.target = null;
       enemy.interestTarget = null;
       enemy.depositing = false;
+      clearGrowth(enemy);
       enemy.container.visible = false;
     }
     for (const animation of enemyDepositAnimations) {
@@ -445,6 +504,8 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       enemies[i].homeBase = enemyBases[Math.min(i, enemyBases.length - 1)];
       enemies[i].dazedUntil = 0;
       enemies[i].collected = 0;
+      enemies[i].stage = getRivalStage("hatchling", deps.getPlayerEvolution(), 0);
+      applyVisualScale(enemies[i]);
     }
   }
 
