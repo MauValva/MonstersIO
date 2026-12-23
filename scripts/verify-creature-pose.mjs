@@ -9,7 +9,7 @@ registerHooks({
   },
 });
 const {
-  blendPose, buildMatrices, sampleChannels, sampleCurve, sampleVertices,
+  alignSpinForBlend, blendPose, buildMatrices, sampleChannels, sampleCurve, sampleVertices,
 } = await import("../src/systems/creatures/creature-pose.ts");
 
 const document = {
@@ -76,6 +76,23 @@ assert.deepEqual(blended, walk);
 blendPose(channels, walk, 0.5, blended);
 assert.equal(blended[0], 5.5);
 assert.equal(blended[2], 11.25);
+
+sampleChannels(data, "idle", 19, 0, channels); // 1710° from accumulated spin
+walk[7] = 450; // The root does not spin and must still interpolate linearly.
+alignSpinForBlend(data, channels, walk);
+blendPose(channels, walk, 0.5, blended);
+assert.equal(blended[2], -45, "spinning child takes the shortest path to 0°");
+assert.equal(blended[7], 270, "non-spinning root keeps the full rotation delta");
+sampleChannels(data, "idle", 19, 0, channels);
+alignSpinForBlend(data, walk, channels);
+blendPose(walk, channels, 0.5, blended);
+assert.equal(blended[2], 1755, "shortest path also works in reverse");
+channels[2] = 0;
+walk[2] = 179;
+alignSpinForBlend(data, channels, walk);
+walk[2] = 181;
+blendPose(channels, walk, 0.5, blended);
+assert.equal(blended[2], 90.5, "crossing 180° does not flip a transition already in progress");
 
 assert.throws(
   () => decodeCreatureData({ ...document, idle: { ...document.idle, mesh: {} } }),

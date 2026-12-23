@@ -4,6 +4,7 @@ import type { CreatureClipName, CreatureCurve, CreatureData } from "./creature-d
 type PoseBuffer = Float32Array | Float64Array;
 
 const CHANNEL_COUNT = CREATURE_CHANNELS.length;
+const ROTATION_CHANNEL = CREATURE_CHANNELS.indexOf("rot");
 const MATRIX_SIZE = 6;
 const DEFAULT_CHANNELS = [0, 0, 0, 1, 1] as const;
 
@@ -39,8 +40,19 @@ export function sampleChannels(
       const curve = part.curves[channel];
       const value = curve === undefined ? DEFAULT_CHANNELS[channel] : sampleCurve(curve, phase);
       out[offset + channel] = value + turnChannels[channel] * turn
-        + (CREATURE_CHANNELS[channel] === "rot" ? part.spin * cycles : 0);
+        + (channel === ROTATION_CHANNEL ? part.spin * cycles : 0);
     }
+  }
+}
+
+/** Rebase spin once at transition start so crossing 180° mid-blend cannot flip the path. */
+export function alignSpinForBlend(data: CreatureData, from: PoseBuffer, to: PoseBuffer): void {
+  for (let part = 0; part < data.parts.length; part++) {
+    if (data.idle.parts[part].spin === 0 && data.walk.parts[part].spin === 0) continue;
+    const i = part * CHANNEL_COUNT + ROTATION_CHANNEL;
+    const delta = to[i] - from[i];
+    const shortest = ((delta + 180) % 360 + 360) % 360 - 180;
+    from[i] = to[i] - shortest;
   }
 }
 
