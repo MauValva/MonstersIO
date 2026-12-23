@@ -52,6 +52,7 @@ import {
   PACING_DIRECTOR_CONFIG,
   PLAYABLE_BOUNDS,
   POST_EVOLUTION_OPPORTUNITY,
+  OPENING_CHASE,
   RIVALS_START_ACTIVE,
   SESSION_PACING_CONFIG,
   SPECIAL_EGG_CONFIG,
@@ -5546,7 +5547,10 @@ async function bootstrap() {
       hideTutorialBush = getNearestBush();
       setTutorialTarget("BUSH");
     }
-    const rivalsActive = RIVALS_START_ACTIVE || progression.stageIndex >= 1;
+    // Only the first world opens without rivals; the next ones have no tutorial.
+    const isGrassWorld = levelManager.activeId === "grass-world";
+    const rivalsActive =
+      RIVALS_START_ACTIVE || !isGrassWorld || progression.stageIndex >= 1;
     if (
       rivalsActive &&
       !firstEnemySeen &&
@@ -5560,9 +5564,18 @@ async function bootstrap() {
       hideTutorialBush = getNearestBush();
     }
     enemySystem.updateVisibility(rivalsActive);
+    // The opening chase is a Grass World introduction only. Water World
+    // starts with its rivals using the regular free-roaming AI.
+    const introChasePending =
+      isGrassWorld && rivalsActive && !redIntroChaseCompleted;
+    const introChaseActive =
+      introChasePending &&
+      !playerHidden &&
+      carried >= OPENING_CHASE.minimumCarriedEggs &&
+      time >= enemies[0].dazedUntil;
     // The opening chase ends only after the red rival steals an egg, or after
     // the player successfully deposits the queue while being chased.
-    if (!redIntroChaseCompleted && carried > 0) redIntroChaseHadEggs = true;
+    if (introChaseActive) redIntroChaseHadEggs = true;
     if (
       !redIntroChaseCompleted &&
       redIntroChaseHadEggs &&
@@ -5571,8 +5584,11 @@ async function bootstrap() {
     ) {
       redIntroChaseCompleted = true;
     }
+    const minimumEggsToChase = introChasePending
+      ? OPENING_CHASE.minimumCarriedEggs
+      : 1;
     const normalChaser =
-      rivalsActive && !playerHidden && carried > 0
+      rivalsActive && !playerHidden && carried >= minimumEggsToChase
         ? (enemies
             .filter((enemy) => time >= enemy.dazedUntil && !enemy.depositing)
             .sort(
@@ -5581,14 +5597,6 @@ async function bootstrap() {
                 distance(b.container.position, player.position),
             )[0] ?? null)
         : null;
-    // The opening chase is a Grass World introduction only. Water World
-    // starts with its rivals using the regular free-roaming AI.
-    const openingChaseAllowed = levelManager.activeId === "grass-world";
-    const introChaseActive =
-      openingChaseAllowed &&
-      rivalsActive &&
-      !redIntroChaseCompleted &&
-      time >= enemies[0].dazedUntil;
     const activeChaser = introChaseActive
       ? enemies[0]
       : normalChaser &&
@@ -5601,16 +5609,6 @@ async function bootstrap() {
         activeChaser,
         introChaseActive ? enemies[0] : null,
       );
-    }
-    // If the player starts with no eggs, the opening chase must still end
-    // when the red rival catches up. Otherwise it remains the active chaser
-    // forever and gets stuck directly on top of the player.
-    if (
-      introChaseActive &&
-      carried === 0 &&
-      distance(enemies[0].container.position, player.position) < 88
-    ) {
-      redIntroChaseCompleted = true;
     }
     if (
       enemies.some(

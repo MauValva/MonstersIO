@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
-import { ENEMY_EGG_CAPACITY, PLAYABLE_BOUNDS, FOLLOW_DISTANCE } from "../../config/game-config";
+import { ENEMY_EGG_CAPACITY, OPENING_CHASE, PLAYABLE_BOUNDS, FOLLOW_DISTANCE } from "../../config/game-config";
 import type { Point } from "../../game/types";
 import type { WorldRivalLayout } from "../../levels/world-level-design";
 
@@ -280,9 +280,11 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       const dx = destination.x - enemy.container.x;
       const dy = destination.y - enemy.container.y;
       const d = Math.max(1, Math.hypot(dx, dy));
-      // The opening chase must be visible and able to catch up with the
-      // player. Once it ends, the enemy returns to its regular state speed.
-      const movementSpeed = openingChase ? Math.max(enemy.speed, 320) : enemy.speed;
+      // The opening chase is faster than the regular rival speed, so it reads
+      // as a threat. Once it ends, the enemy returns to its regular speed.
+      const movementSpeed = openingChase
+        ? Math.max(enemy.speed, OPENING_CHASE.speed)
+        : enemy.speed;
       enemy.container.x += (dx / d) * movementSpeed * dt;
       enemy.container.y += (dy / d) * movementSpeed * dt;
     }
