@@ -2453,6 +2453,7 @@ async function bootstrap() {
             enemyFrames,
             enemyNestFrames,
             preserveAspectRatio: false,
+            nestSize: 265,
             hideCloud: false,
           },
     onRedIntroSteal: () => {
@@ -2463,7 +2464,7 @@ async function bootstrap() {
       }
     },
   });
-  const { enemies } = enemySystem;
+  const { enemies, nestSprites } = enemySystem;
   const actorShadows = createActorShadows(world);
   function updateActorShadows() {
     // Only Grass World has the flat ground these shadows were drawn for.
@@ -2479,6 +2480,7 @@ async function bootstrap() {
       .filter((child): child is Sprite => child instanceof Sprite);
     actorShadows.update([
       { sprite: nestSprite, drop: SHADOW_DROP.nest },
+      ...nestSprites.map((sprite) => ({ sprite, drop: SHADOW_DROP.nest })),
       ...worldObjects.shadowCasters(),
       ...(progression.isPortalActive
         ? [{ sprite: basePreviewEvolution, drop: SHADOW_DROP.portal }]

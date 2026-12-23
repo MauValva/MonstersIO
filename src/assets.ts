@@ -56,8 +56,6 @@ export const GRASS_WORLD_SCENE_ASSETS = {
   cloud: './assets/Arts/Environment/GrassWorld/GrassCloud.png',
   enemyBat: './assets/Arts/Environment/GrassWorld/Enemy_Bat.png',
   enemyRed: './assets/Arts/Environment/GrassWorld/Enemy_Red.png',
-  nest01: './assets/Arts/Environment/GrassWorld/EnemyNest_01.png',
-  nest02: './assets/Arts/Environment/GrassWorld/EnemyNest_02.png',
 } as const;
 
 const sceneryAssets = <Name extends string>(folder: string, names: readonly Name[]) =>

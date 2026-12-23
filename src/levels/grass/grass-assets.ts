@@ -16,8 +16,8 @@ export const GRASS_WORLD_ASSET_MANIFEST: SceneAssetManifest = {
     { id: "grassWorldPortal", path: GRASS_WORLD_PORTAL_ASSET, scope: "SCENE" },
     { id: "grassWorldEnemyBat", path: GRASS_WORLD_SCENE_ASSETS.enemyBat, scope: "SCENE" },
     { id: "grassWorldEnemyRed", path: GRASS_WORLD_SCENE_ASSETS.enemyRed, scope: "SCENE" },
-    { id: "grassWorldEnemyNest01", path: GRASS_WORLD_SCENE_ASSETS.nest01, scope: "SCENE" },
-    { id: "grassWorldEnemyNest02", path: GRASS_WORLD_SCENE_ASSETS.nest02, scope: "SCENE" },
+    { id: "grassWorldEnemyNest01", path: GRASS_WORLD_OBJECT_ASSETS["ninho-inimigo-1"], scope: "SCENE" },
+    { id: "grassWorldEnemyNest02", path: GRASS_WORLD_OBJECT_ASSETS["ninho-inimigo-2"], scope: "SCENE" },
     { id: "grassWorldCloud", path: GRASS_WORLD_SCENE_ASSETS.cloud, scope: "SCENE" },
   ],
 };

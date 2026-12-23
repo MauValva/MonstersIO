@@ -70,6 +70,7 @@ export type EnemyVisualSet = {
   enemyFrames: Texture[];
   enemyNestFrames: Texture[];
   preserveAspectRatio?: boolean;
+  nestSize?: number;
   hideCloud?: boolean;
   cloudTextures?: readonly (Texture | null)[];
 };
@@ -82,15 +83,14 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     return (data.type === "NORMAL" || data.type === "COIN") && data.source !== "FUGITIVE";
   };
 
-  function setNestArtSize(nestArt: Sprite, preserveAspectRatio: boolean) {
-    if (!preserveAspectRatio) {
-      nestArt.scale.set(
-        (887 * 0.26 * NEST_ART_SIZE_MULTIPLIER) / nestArt.texture.width,
-        (887 * 0.26 * NEST_ART_SIZE_MULTIPLIER) / nestArt.texture.height,
-      );
+  const legacyNestArtSize = 887 * 0.26 * NEST_ART_SIZE_MULTIPLIER;
+
+  function setNestArtSize(nestArt: Sprite, nestSize?: number) {
+    if (nestSize !== undefined) {
+      nestArt.setSize(nestSize, nestSize);
       return;
     }
-    const maxSize = 887 * 0.26 * NEST_ART_SIZE_MULTIPLIER;
+    const maxSize = legacyNestArtSize;
     const scale = Math.min(maxSize / Math.max(1, nestArt.texture.width), maxSize / Math.max(1, nestArt.texture.height));
     nestArt.scale.set(scale);
   }
@@ -106,16 +106,16 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     art.scale.set(scale);
   }
 
-  function createEnemyBase(position: Point, artTexture: Texture, preserveAspectRatio: boolean) {
+  function createEnemyBase(position: Point, artTexture: Texture, nestSize?: number) {
     const enemyBase = new Container();
     enemyBase.position.set(position.x, position.y);
     enemyBase.visible = false;
     const nestArt = new Sprite(artTexture);
     nestArt.anchor.set(0.5);
-    setNestArtSize(nestArt, preserveAspectRatio);
+    setNestArtSize(nestArt, nestSize);
     enemyBase.addChild(nestArt);
     deps.world.addChild(enemyBase);
-    return enemyBase;
+    return { node: enemyBase, sprite: nestArt };
   }
 
   function createEnemy(position: Point, color: number, homeBase: Container, artTexture: Texture, preserveAspectRatio: boolean, hideCloud: boolean, cloudTexture: Texture): Enemy {
@@ -160,11 +160,17 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
   const initialVisuals: EnemyVisualSet = deps.getRivalVisuals?.() ?? {
     enemyFrames: deps.enemyFrames,
     enemyNestFrames: deps.enemyNestFrames,
-    preserveAspectRatio: false,
+    nestSize: legacyNestArtSize,
   };
-  const enemyBases = rivalLayout.bases.map((position, index) =>
-    createEnemyBase(position, initialVisuals.enemyNestFrames[index % initialVisuals.enemyNestFrames.length], Boolean(initialVisuals.preserveAspectRatio)),
+  const nests = rivalLayout.bases.map((position, index) =>
+    createEnemyBase(
+      position,
+      initialVisuals.enemyNestFrames[index % initialVisuals.enemyNestFrames.length],
+      initialVisuals.nestSize,
+    ),
   );
+  const enemyBases = nests.map(({ node }) => node);
+  const nestSprites = nests.map(({ sprite }) => sprite);
   const enemies: Enemy[] = rivalLayout.enemies.map((position, index) =>
     createEnemy(
       position,
@@ -196,10 +202,10 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       }
       enemy.cloud.y = ENEMY_CLOUD_Y;
       enemy.art.y = enemy.cloud.visible ? ENEMY_WITH_CLOUD_Y : ENEMY_WITHOUT_CLOUD_Y;
-      const nestArt = enemyBases[i].children.find((child) => child instanceof Sprite) as Sprite | undefined;
+      const nestArt = nestSprites[i];
       if (nestArt) {
         nestArt.texture = visuals.enemyNestFrames[i % visuals.enemyNestFrames.length];
-        setNestArtSize(nestArt, preserveAspectRatio);
+        setNestArtSize(nestArt, visuals.nestSize);
       }
     }
   }
@@ -427,7 +433,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     updateVisuals(deps.getRivalVisuals?.() ?? {
       enemyFrames: deps.enemyFrames,
       enemyNestFrames: deps.enemyNestFrames,
-      preserveAspectRatio: false,
+      nestSize: legacyNestArtSize,
     });
     for (let i = 0; i < enemyBases.length; i += 1) {
       const position = layout.bases[i] ?? layout.bases[layout.bases.length - 1];
@@ -447,6 +453,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
   return {
     enemies,
     enemyBases,
+    nestSprites,
     updateVisibility,
     updateAI,
     resolveStealing,
