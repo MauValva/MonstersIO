@@ -65,6 +65,11 @@ type SceneryDistributionConfig = {
   ornaments: SceneryScatter;
   details: SceneryScatter;
   detailClearingRadius: number;
+  keepOrnamentFootprintClear?: boolean;
+  topRocks?: {
+    fractions: readonly number[];
+    pattern: readonly Pick<ScatteredItem, "kind" | "mirrored">[];
+  };
   rockClearings: readonly ScatterClearing[];
   bottomRocks: { kind: string; fractions: readonly number[] };
   scatteredRocks: Omit<SceneryScatter, "kinds"> & { kind: string };
@@ -86,22 +91,36 @@ export function createSceneryDistribution(config: SceneryDistributionConfig) {
   const place = ({ inset: distance, ...request }: SceneryScatter, avoid: readonly ScatterClearing[]) =>
     scatterItems({ ...request, area: inset(distance), clearings: avoid });
 
-  const ornaments = place(config.ornaments, clearings);
+  const reach = (kind: string) => {
+    const [width, height] = sizes[kind];
+    return Math.hypot(width / 2, height / 2 + shadowDrop);
+  };
+  const expand = (spots: readonly ScatterClearing[], margin: number) =>
+    spots.map((spot) => ({ ...spot, radius: spot.radius + margin }));
+  const ornamentClearings = config.keepOrnamentFootprintClear
+    ? expand(clearings, Math.max(...config.ornaments.kinds.map(reach)))
+    : clearings;
+  const ornaments = place(config.ornaments, ornamentClearings);
   const details = place(config.details, [
     ...clearings,
     ...clear(ornaments, config.detailClearingRadius),
   ]);
 
-  const rockClearings = (kind: string) => {
-    const [width, height] = sizes[kind];
-    const reach = Math.hypot(width / 2, height / 2 + shadowDrop);
-    return [...clearings, ...config.rockClearings].map((spot) => ({
-      ...spot,
-      radius: spot.radius + reach,
-    }));
-  };
+  const rockClearings = (kind: string) =>
+    expand([...clearings, ...config.rockClearings], reach(kind));
+  const topRocks = config.topRocks;
+  const upperEdge = topRocks?.fractions.flatMap((fraction, index) => {
+    const variation = topRocks.pattern[index % topRocks.pattern.length];
+    const [width, height] = sizes[variation.kind];
+    const x = area.left + Math.max(width / 2,
+      Math.min((area.right - area.left) * fraction, area.right - area.left - width / 2));
+    const y = area.top + height / 2;
+    return rockClearings(variation.kind).every((spot) =>
+      Math.hypot(x - spot.x, y - spot.y) >= spot.radius) ? [{ ...variation, x, y }] : [];
+  }) ?? [];
   const { kind: scatteredRockKind, ...scatteredRocks } = config.scatteredRocks;
   const rocks = [
+    ...upperEdge,
     ...placeBottomRocks(area, config.bottomRocks, sizes, rockClearings(config.bottomRocks.kind)),
     ...place({ ...scatteredRocks, kinds: [scatteredRockKind] }, rockClearings(scatteredRockKind)),
   ];

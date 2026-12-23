@@ -177,7 +177,6 @@ async function bootstrap() {
   const grassWorldEnemyNest01Texture = assetRegistry.get("grassWorldEnemyNest01");
   const grassWorldEnemyNest02Texture = assetRegistry.get("grassWorldEnemyNest02");
   const grassWorldCloudTexture = assetRegistry.get("grassWorldCloud");
-  const waterWorldGroundAtlas = assetRegistry.get("waterWorldGroundAtlas");
   const waterWorldPlayerNestTexture = assetRegistry.get("waterWorldPlayerNest");
   const lavaWorldPlaqueTexture = assetRegistry.get("lavaWorldPlaque");
   const lavaWorldPortalTexture = assetRegistry.get("lavaWorldPortal");
@@ -200,7 +199,6 @@ async function bootstrap() {
     assetRegistry.get("waterWorldEnemyNest01"),
   ];
   const waterWorldEnemyCloudTexture = assetRegistry.get("waterWorldEnemyCloud");
-  const waterWorldHideoutTexture = assetRegistry.get("waterWorldHideout");
   const savedGame = loadGameSave();
   const restoredWorld = savedGame ? normalizeWorldSave(savedGame.worlds[savedGame.activeWorld]) : null;
   const session = createGameSession({
@@ -218,7 +216,6 @@ async function bootstrap() {
     resources: {
       assets: assetRegistry,
       textures: {
-        waterWorldGroundAtlas,
         waterWorldPlayerNestTexture,
         worldAtlasTexture,
         playerEvolutionTexture,
@@ -347,12 +344,7 @@ async function bootstrap() {
     { x: 3100, y: 4085 },
   );
   const waterWorldMarker = waterWorldSign.node;
-  const waterLevel = createWaterWorldLevel({
-    groundAtlas: waterWorldGroundAtlas,
-    groundPath: GAME_ASSETS.waterWorldGround,
-    marker: waterWorldSceneMarker,
-    hideoutTexture: waterWorldHideoutTexture,
-  }, sceneContext);
+  const waterLevel = createWaterWorldLevel(sceneContext, assetRegistry, waterWorldSceneMarker);
   const campaignManager = new CampaignManager(session, CAMPAIGN_CONFIG, [
       grassLevel.id,
       waterLevel.id,
@@ -363,11 +355,10 @@ async function bootstrap() {
       ? waterLevel.id
       : campaignManager.getInitialWorldId()),
   );
-  await levelManager.active?.loadScenery?.();
+  if (levelManager.activeId === grassLevel.id) await grassLevel.loadScenery();
   const getActiveLevelDesign = () =>
     levelManager.active?.design ?? grassLevel.design;
   const grassWorldLayer = grassLevel.root;
-  const waterWorldScene = waterLevel.root;
   const { obstacles, bushes } = grassLevel;
   const waterObstacles = waterLevel.obstacles;
   const waterBushes = waterLevel.bushes;
@@ -2586,6 +2577,7 @@ async function bootstrap() {
     const stages = progression.stages;
     const waterWorldActive = levelManager.activeId === "water-world";
     const isPortalPreview = !waterWorldActive && progression.isPortalActive;
+    if (isPortalPreview) waterLevel.preloadScenery();
     const nextIndex = isPortalPreview
       ? stages.length
       : Math.min(progression.stageIndex + 1, stages.length - 1);

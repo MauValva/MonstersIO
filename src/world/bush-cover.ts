@@ -74,10 +74,11 @@ export function createBushCoverSystem(
   const refreshVisualScale = (scale: number) => {
     const bushScale = Math.min(1.18, 1 + (scale - 1) * 0.2);
     for (const bush of bushes) {
+      const size = bush.visualSize ?? bush;
       const parts = bush.shadow ? [bush.shadow, ...bush.sprites] : bush.sprites;
       for (const part of parts) {
-        part.width = bush.width * bushScale;
-        part.height = bush.height * bushScale;
+        part.width = size.width * bushScale;
+        part.height = size.height * bushScale;
         part.scale.x = bush.flipX * Math.abs(part.scale.x);
       }
     }

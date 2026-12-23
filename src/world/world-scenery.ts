@@ -135,11 +135,17 @@ export function createLayeredHideouts(
   /** Height divided by width of the art. */
   proportion: number,
   shadowStyle: FixedShadowStyle,
+  coverProportion?: number,
 ) {
   const hideouts = positions.map(({ x, y }) => {
     const sizeVariation = 0.82 + Math.random() * 0.36;
     const width = (150 + Math.random() * 45) * sizeVariation * HIDEOUT_SIZE_MULTIPLIER;
     const height = width * proportion;
+    // Keep the legacy hit area even when the new art has different proportions.
+    const coveredWidth = coverProportion === undefined
+      ? width
+      : Math.min(width, (140 + Math.random() * 55) * sizeVariation *
+        HIDEOUT_SIZE_MULTIPLIER / coverProportion);
     const flipX = Math.random() < 0.5 ? 1 : -1;
     const shadow = createShadow(Texture.EMPTY, shadowStyle);
     const base = new Sprite(Texture.EMPTY);
@@ -152,7 +158,13 @@ export function createLayeredHideouts(
     layers.shadows.addChild(shadow);
     layers.bases.addChild(base);
     layers.covers.addChild(cover);
-    const bush: Bush = { sprites: [base, cover], shadow, x, y, width, height, flipX };
+    const bush: Bush = {
+      sprites: [base, cover],
+      shadow, x, y, flipX,
+      width: coveredWidth,
+      height: coverProportion === undefined ? height : coveredWidth * coverProportion,
+      visualSize: { width, height },
+    };
     return { bush, shadow, base, cover };
   });
   const setTextures = (textures: HideoutTextures) => {

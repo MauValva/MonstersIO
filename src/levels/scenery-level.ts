@@ -1,6 +1,7 @@
-import { Container, type Texture } from "pixi.js";
+import { Container, Graphics, type Texture } from "pixi.js";
 import type { SceneAssetRegistry } from "../assets/scene-asset-registry";
 import type { SceneAssetManifest } from "../assets/scene-asset-types";
+import { WORLD } from "../config/game-config";
 import type { SceneContext } from "../game/scene-context";
 import type { Point } from "../game/types";
 import { createBushCoverSystem } from "../world/bush-cover";
@@ -27,7 +28,6 @@ export function createSceneryLevel<Id extends LevelId, Scenery extends LevelScen
   context: SceneContext,
   config: { id: Id; design: WorldLevelDesignConfig; assetManifest: SceneAssetManifest },
   scenery: Scenery,
-  onVisibilityChange?: (visible: boolean) => void,
 ) {
   const { root, obstacles, bushes, loadScenery } = scenery;
   root.label = `level-${config.id}`;
@@ -40,7 +40,6 @@ export function createSceneryLevel<Id extends LevelId, Scenery extends LevelScen
   const setVisible = (visible: boolean) => {
     root.visible = visible;
     obstacles.visible = visible;
-    onVisibilityChange?.(visible);
   };
   const dispose = () => {
     root.destroy({ children: true });
@@ -70,7 +69,9 @@ type LayeredSceneryConfig = {
   manifest: SceneAssetManifest;
   sceneryId(name: string): string;
   objectId(name: string): string;
-  hideouts: { positions: readonly Point[]; proportion: number };
+  hideouts: { positions: readonly Point[]; proportion: number; coverProportion?: number };
+  fallbackColor?: number;
+  legacyObjects?: boolean;
   shadow: FixedShadowStyle;
   details: readonly ScatteredItem[];
   ornaments: readonly ScatteredItem[];
@@ -83,6 +84,9 @@ export function createLayeredScenery(assets: SceneAssetRegistry, config: Layered
   const shadows = new Container();
   const ornaments = new Container();
   const hideoutBases = new Container();
+  const fallback = config.fallbackColor === undefined ? null : new Graphics()
+    .rect(0, WORLD.top, WORLD.width, WORLD.bottom - WORLD.top).fill(config.fallbackColor);
+  if (fallback) root.addChild(fallback);
   root.addChild(floor, shadows, ornaments, hideoutBases);
   const obstacles = new Container();
   const { bushes, setTextures } = createLayeredHideouts(
@@ -90,6 +94,7 @@ export function createLayeredScenery(assets: SceneAssetRegistry, config: Layered
     config.hideouts.positions,
     config.hideouts.proportion,
     config.shadow,
+    config.hideouts.coverProportion,
   );
 
   const object = (name: string) => assets.get(config.objectId(name));
@@ -103,7 +108,7 @@ export function createLayeredScenery(assets: SceneAssetRegistry, config: Layered
 
   let objectArt: WorldObjectArt | null = null;
   function drawScenery() {
-    objectArt = {
+    if (!config.legacyObjects) objectArt = {
       signBase: object("placa-base"),
       signLock: object("placa-cadeado"),
       mineBase: object("mina-base"),
@@ -133,6 +138,7 @@ export function createLayeredScenery(assets: SceneAssetRegistry, config: Layered
       cover: image("esconderijo-copa"),
       shadow: image("esconderijo-sombra"),
     });
+    fallback?.destroy();
   }
 
   let scenery: Promise<void> | null = null;
