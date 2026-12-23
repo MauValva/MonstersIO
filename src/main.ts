@@ -617,6 +617,8 @@ async function bootstrap() {
   const pendingNormalPowerUpRespawns = new Set<SpecialEggType>();
   let initialPowerUpsSpawned = false;
   let evolution3FugitiveTriggered = false;
+  // When the first fugitive may run, once the upgrade station has opened.
+  let firstFugitiveDueAt: number | null = null;
   let grassLevel8FugitivesTriggered = false;
   let firstGoldMineSpawned = false;
   let eggMineMarkersRetired = false;
@@ -2040,6 +2042,7 @@ async function bootstrap() {
     normalPowerUpEntities.clear();
     fugitiveSystem.clear();
     evolution3FugitiveTriggered = false;
+    firstFugitiveDueAt = null;
     grassLevel8FugitivesTriggered = false;
     initialPowerUpsSpawned = false;
     spawnInitialPowerUps();
@@ -2210,6 +2213,7 @@ async function bootstrap() {
     if (
       !getActiveLevelDesign().fugitive.enabled ||
       fugitiveSystem.active ||
+      firstFugitiveDueAt !== null ||
       progression.stageIndex < getActiveLevelDesign().fugitive.firstSpawnLocalEvolution
     ) return false;
     const zones = getAvailableZones(
@@ -2276,6 +2280,15 @@ async function bootstrap() {
       });
     }
     return true;
+  }
+
+  function tryReleaseFirstFugitive() {
+    if (firstFugitiveDueAt === null || fugitiveSystem.active) return;
+    if (time < firstFugitiveDueAt && !firstUpgradeCompleted) return;
+    fugitiveSystem.spawn(getInitialFugitivePosition());
+    firstFugitiveDueAt = null;
+    evolution3FugitiveTriggered = true;
+    sessionTelemetry.record(time, "FUGITIVE_SPAWNED", "MACRO", "EVOLUTION_3");
   }
 
   function getInitialFugitivePosition(): Point {
@@ -4881,17 +4894,17 @@ async function bootstrap() {
       nestPreviewJuiceElapsed = 0;
       nestPreviewJuiceActive = true;
     }
-    if (evolutionTarget === getActiveLevelDesign().fugitive.firstSpawnLocalEvolution) {
+    if (evolutionTarget === UPGRADE_CONFIG.stationLocalEvolution) {
       unlockUpgradeStationTutorial();
-      if (
-        getActiveLevelDesign().fugitive.enabled &&
-        !evolution3FugitiveTriggered &&
-        !fugitiveSystem.active
-      ) {
-        fugitiveSystem.spawn(getInitialFugitivePosition());
-        evolution3FugitiveTriggered = true;
-        sessionTelemetry.record(time, "FUGITIVE_SPAWNED", "MACRO", "EVOLUTION_3");
-      }
+    }
+    const fugitiveDesign = getActiveLevelDesign().fugitive;
+    if (
+      fugitiveDesign.enabled &&
+      evolutionTarget === fugitiveDesign.firstSpawnLocalEvolution &&
+      !evolution3FugitiveTriggered
+    ) {
+      firstFugitiveDueAt = time + (fugitiveDesign.firstSpawnDelay ?? 0);
+      tryReleaseFirstFugitive();
     }
     if (
       levelManager.activeId === "grass-world" &&
@@ -4973,6 +4986,7 @@ async function bootstrap() {
     eggRespawnTimer = 0;
     eggRespawnPending = false;
     evolution3FugitiveTriggered = false;
+    firstFugitiveDueAt = null;
     grassLevel8FugitivesTriggered = false;
     initialPowerUpsSpawned = false;
     goldMineTargetRegion = null;
@@ -5142,7 +5156,9 @@ async function bootstrap() {
       levelManager.activeId === "grass-world" &&
       !eggMineMarkersRetired &&
       !eggMineMarkersDismissed &&
-      upgradeStationUnlocked;
+      firstFugitiveDueAt === null &&
+      progression.stageIndex >=
+        (getActiveLevelDesign().eggMine.firstSpawnLocalEvolution ?? 0);
     for (const marker of eggMineMarkerRuntimes) {
       const pulse = Math.sin(time * 2.6 + marker.phase);
       const lift = Math.max(0, pulse) * 10;
@@ -5425,6 +5441,7 @@ async function bootstrap() {
       upgradeContactProgress = Math.max(0, upgradeContactProgress - dt * 2.5);
       upgradeStationCore.clear();
     }
+    tryReleaseFirstFugitive();
     fugitiveSystem.update(dt, time);
     updateJackpotBurst(dt);
     updateFugitiveExplosion(dt);

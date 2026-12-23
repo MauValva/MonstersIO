@@ -219,6 +219,8 @@ export const DEBUG_OPEN_UPGRADE_MENU = false;
 export const UPGRADE_CONFIG = {
   initialCost: 5,
   costStep: 5,
+  // Local stageIndex (evolution 3) that opens the upgrade station.
+  stationLocalEvolution: 2,
 } as const;
 
 export const EGG_PICKUP_FEEDBACK = {
