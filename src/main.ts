@@ -1169,6 +1169,13 @@ async function bootstrap() {
     getSpawnZones: getActiveEggSpawnZones,
     getActiveTarget: getActiveEggTarget,
     getWaterWorldActive: () => levelManager.activeId === "water-world",
+    onCarriedEggsDropped: (remaining) => {
+      carried = remaining;
+      updateUI();
+    },
+    setDropProtectionAlpha: (alpha) => {
+      player.alpha = alpha;
+    },
   });
   const stackVisualController = createStackVisualController();
 
@@ -4138,6 +4145,11 @@ async function bootstrap() {
     pickupStreakElapsed += dt;
     for (let i = pickupAnimations.length - 1; i >= 0; i -= 1) {
       const animation = pickupAnimations[i];
+      if (eggSystem.isDroppedEgg(animation.egg)) {
+        pickupAnimatingEggs.delete(animation.egg);
+        pickupAnimations.splice(i, 1);
+        continue;
+      }
       animation.elapsed += dt;
       const progress = Math.min(1, animation.elapsed / animation.duration);
       const eased = 1 - (1 - progress) ** 3;
@@ -4168,6 +4180,10 @@ async function bootstrap() {
       }
     }
     for (const [egg, elapsed] of stackReactions) {
+      if (eggSystem.isDroppedEgg(egg)) {
+        stackReactions.delete(egg);
+        continue;
+      }
       const nextElapsed = elapsed + dt;
       if (nextElapsed >= 0.18) {
         stackReactions.delete(egg);
@@ -5630,12 +5646,12 @@ async function bootstrap() {
     for (const egg of eggSystem.eggs) {
       if (
         !depositing &&
-        egg.visible &&
-        egg.parent === eggLayer &&
+        eggSystem.canPlayerCollectEgg(egg) &&
         distance(player.position, egg.position) <
           upgrades.pickupRadius *
             powerUpManager.getModifiers().pickupRangeMultiplier
       ) {
+        const wasDropped = eggSystem.isDroppedEgg(egg);
         egg.visible = true;
         eggLayer.removeChild(egg);
         eggSystem.addCarriedEgg(egg);
@@ -5654,7 +5670,7 @@ async function bootstrap() {
             setTutorialTarget("NEST");
           }
         }
-        if (!eggRespawnPending) {
+        if (!wasDropped && !eggRespawnPending) {
           eggRespawnPending = true;
           eggRespawnTimer = eggSystem.randomRespawnDelay(egg.position);
         }

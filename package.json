@@ -10,7 +10,8 @@
     "test:architecture": "node scripts/architecture-checks.mjs",
     "test:egg-transition": "node scripts/verify-egg-transition.mjs",
     "test:free-place": "node scripts/verify-free-place.mjs",
-    "test:rival-stages": "node scripts/verify-rival-stages.mjs"
+    "test:rival-stages": "node scripts/verify-rival-stages.mjs",
+    "test:dropped-eggs": "node scripts/verify-dropped-eggs.mjs"
   },
   "dependencies": {
     "pixi.js": "^8.14.0"

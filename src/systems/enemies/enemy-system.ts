@@ -36,6 +36,8 @@ type EnemyDepositAnimation = { enemy: Enemy; eggs: Container[]; elapsed: number 
 export type EnemyEggApi = {
   eggs: Container[];
   carriedEggs: Container[];
+  isDroppedEgg: (egg: Container) => boolean;
+  isPlayerProtected: () => boolean;
   spawnEgg: (position: Point, stageIndex: number) => Container;
   getEggData: (egg: Container) => {
     type: "NORMAL" | "COIN";
@@ -85,6 +87,7 @@ export type EnemyVisualSet = {
 
 export function createEnemySystem(deps: EnemySystemDependencies) {
   const isEnemyCollectibleEgg = (egg: Container) => {
+    if (deps.eggSystem.isDroppedEgg(egg)) return false;
     const data = deps.eggSystem.getEggData(egg);
     // Only the regular egg layer is eligible for rivals. The explicit
     // source guard keeps the fugitive/event payout path isolated as well.
@@ -433,8 +436,9 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
 
   function resolveStealing() {
     let playerRecoveredEgg = false;
+    const playerProtected = deps.eggSystem.isPlayerProtected();
     for (const enemy of enemies) {
-      if (enemy.growthElapsed === null && deps.getTime() >= enemy.dazedUntil && !isReturningToBecomeKing(enemy)) {
+      if (!playerProtected && enemy.growthElapsed === null && deps.getTime() >= enemy.dazedUntil && !isReturningToBecomeKing(enemy)) {
         const enemyNearPlayer =
           Math.hypot(
             enemy.container.x - deps.getPlayerPosition().x,
