@@ -19,6 +19,13 @@ export const GAME_ASSETS = {
   eggs: './assets/Optimized/spr_Eggs.png',
 } as const;
 
+export const PLAYER_BEE_DIRECTORY = './assets/creatures/abelha';
+export const PLAYER_BEE_EVOLUTIONS = 10;
+export const PLAYER_BEE_ASSETS = Array.from({ length: PLAYER_BEE_EVOLUTIONS }, (_, index) => {
+  const stem = `${PLAYER_BEE_DIRECTORY}/evo${index + 1}`;
+  return [`${stem}.anim.json`, `${stem}.json`, `${stem}.png`];
+}).flat();
+
 export const WATER_WORLD_EVOLUTION_ASSETS = [
   './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_01.png',
   './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_02.png',

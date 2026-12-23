@@ -653,11 +653,12 @@ async function bootstrap() {
     getStageIndex: () => progression.stageIndex,
     getVisualScale: () => progression.visualScale,
     getWaterWorldActive: () => levelManager.activeId === "water-world",
+    getGrassWorldActive: () => levelManager.activeId === "grass-world",
     getSpeedMultiplier: () => powerUpManager.getModifiers().speedMultiplier,
     getPickupRangeMultiplier: () =>
       powerUpManager.getModifiers().pickupRangeMultiplier,
   });
-  const { player, playerEvolution, playerCloud, pickupIndicator } =
+  const { player, playerEvolution, pickupIndicator } =
     playerSystem;
 
   type SpeedParticle = {
@@ -693,8 +694,7 @@ async function bootstrap() {
       });
       return world.toLocal(orbitCenterGlobal);
     }
-    const cloudGlobal = player.toGlobal(playerCloud.position);
-    return world.toLocal(cloudGlobal);
+    return world.toLocal(playerSystem.getVisualGroundGlobalPosition());
   };
   let orbitCenter: Point = getOrbitCenterWorldPosition();
   const magnetizedEggs = new Map<Container, { delay: number; phase: number }>();
@@ -793,14 +793,12 @@ async function bootstrap() {
       const trailDirection = moving
         ? { x: input.x / inputMagnitude, y: input.y / inputMagnitude }
         : { x: 0, y: 1 };
-      const cloudPosition = speedFx.toLocal(
-        player.toGlobal(playerCloud.position),
-      );
+      const groundPosition = speedFx.toLocal(playerSystem.getVisualGroundGlobalPosition());
       particle.position.set(
-        cloudPosition.x -
+        groundPosition.x -
           trailDirection.x * 30 +
           (moving ? 0 : (Math.random() - 0.5) * 18),
-        cloudPosition.y -
+        groundPosition.y -
           trailDirection.y * 30 +
           (moving ? 0 : (Math.random() - 0.5) * 18),
       );
@@ -2493,7 +2491,7 @@ async function bootstrap() {
         sprite,
         drop: playerDrop,
       })),
-    ]);
+    ], playerSystem.getPosedShadow(playerDrop));
   }
   // A vegetação fica na frente dos personagens e dos ovos no mapa.
   // Rival nests belong above the ground, but behind eggs, characters and
@@ -5924,7 +5922,7 @@ async function bootstrap() {
         (egg) => pickupAnimatingEggs.has(egg) || stackReactions.has(egg),
       );
       if (orbitLayoutActive) {
-        // The cloud is the visual ground/depth line of the character. Keep
+        // Use the character's visual ground/depth line. Keep
         // upper orbiting eggs behind the whole player container and lower
         // eggs in front of it, so the sprite really occludes the rear eggs.
         const depthLineY = getOrbitCenterWorldPosition().y;

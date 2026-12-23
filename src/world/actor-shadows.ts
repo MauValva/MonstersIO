@@ -7,6 +7,12 @@ export type ShadowCaster = {
   drop: number;
 };
 
+export type PosedShadowCaster = {
+  source: Container;
+  shadow: Container;
+  drop: number;
+};
+
 /** Paints everything in one color, so overlapping shadows do not get darker. */
 function createShadowFilter() {
   const [red, green, blue] = new Color(SHADOW_COLOR).toArray();
@@ -25,37 +31,44 @@ function createShadowFilter() {
 export function createActorShadows(world: Container) {
   const layer = new Container();
   layer.filters = [createShadowFilter()];
+  const posedLayer = layer.addChild(new Container());
   const shadows: Sprite[] = [];
   const matrix = new Matrix();
 
   /** Places the shadow under its caster; false when the caster is not on show. */
-  function follow(shadow: Sprite, { sprite, drop }: ShadowCaster) {
+  function follow(shadow: Container, source: Container, drop: number) {
     matrix.identity();
     let alpha = 1;
-    for (let node: Container | null = sprite; node !== world; node = node.parent) {
+    for (let node: Container | null = source; node !== world; node = node.parent) {
       if (!node?.visible) return false;
       node.updateLocalTransform();
       matrix.prepend(node.localTransform);
       alpha *= node.alpha;
     }
     matrix.translate(0, drop);
-    shadow.texture = sprite.texture;
-    shadow.anchor.copyFrom(sprite.anchor);
     shadow.setFromMatrix(matrix);
     shadow.alpha = alpha;
     return true;
   }
 
-  function update(casters: readonly ShadowCaster[]) {
+  function update(casters: readonly ShadowCaster[], posed?: PosedShadowCaster) {
     let used = 0;
-    for (const caster of casters) {
-      shadows[used] ??= layer.addChild(new Sprite());
-      if (follow(shadows[used], caster)) used += 1;
+    for (const { sprite, drop } of casters) {
+      const shadow = shadows[used] ??= layer.addChild(new Sprite());
+      if (!follow(shadow, sprite, drop)) continue;
+      shadow.texture = sprite.texture;
+      shadow.anchor.copyFrom(sprite.anchor);
+      used += 1;
+    }
+    posedLayer.visible = false;
+    if (posed && follow(posed.shadow, posed.source, posed.drop)) {
+      if (posed.shadow.parent !== posedLayer) posedLayer.addChild(posed.shadow);
+      posedLayer.visible = true;
     }
     shadows.forEach((shadow, index) => {
       shadow.visible = index < used;
     });
-    layer.visible = used > 0;
+    layer.visible = used > 0 || posedLayer.visible;
   }
 
   return { layer, update };

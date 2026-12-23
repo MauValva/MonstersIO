@@ -3,6 +3,7 @@ import type { Point } from "../game/types";
 export const WORLD = { width: 6200, height: 8400, top: -4200, bottom: 4200 };
 export const CAMERA_ZOOM = 0.64;
 export const RIVALS_START_ACTIVE = true;
+export const GRASS_PLAYER_BEE_ENABLED = true;
 export const PLAYER_SCREEN_GAP = {
   left: 150,
   right: 150,

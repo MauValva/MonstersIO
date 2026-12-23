@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
-import { PLAYABLE_BOUNDS, STAGES } from "../../config/game-config";
+import { GRASS_PLAYER_BEE_ENABLED, PLAYABLE_BOUNDS, STAGES } from "../../config/game-config";
+import { createPlayerBee } from "./player-bee";
 
 export type PlayerUpgrades = { speed: number; pickupRadius: number };
 
@@ -42,6 +43,7 @@ export type PlayerSystemDependencies = {
   getStageIndex: () => number;
   getVisualScale?: () => number;
   getWaterWorldActive?: () => boolean;
+  getGrassWorldActive: () => boolean;
   getSpeedMultiplier?: () => number;
   getPickupRangeMultiplier?: () => number;
 };
@@ -72,6 +74,22 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     playerEyes,
   );
   deps.world.addChild(player);
+  let legacyCloudVisible = playerCloud.visible;
+  const bee = GRASS_PLAYER_BEE_ENABLED
+    ? createPlayerBee(player, deps.getGrassWorldActive, deps.getStageIndex, (active) => {
+        playerEvolution.visible = !active;
+        playerCloud.visible = !active && legacyCloudVisible;
+        if (active) player.rotation = 0;
+      })
+    : undefined;
+
+  function getVisualGroundGlobalPosition() {
+    return player.toGlobal(bee?.isVisible() ? { x: 0, y: 0 } : playerCloud.position);
+  }
+
+  function getPosedShadow(drop: number) {
+    return bee?.getShadow(drop);
+  }
 
   const upgrades: PlayerUpgrades = { ...INITIAL_PLAYER_UPGRADES };
   const getSpeedMultiplier = () => deps.getSpeedMultiplier?.() ?? 1;
@@ -215,15 +233,16 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     }
     // The player cloud disappears when the player reaches level 8.
     // `stageIndex` is zero-based, so level 8 is index 7.
-    playerCloud.visible = waterCloudEvolution ||
+    legacyCloudVisible = waterCloudEvolution ||
       (!waterWorldActive && !isFourthEvolution && stageIndex < 7);
+    playerCloud.visible = legacyCloudVisible && !bee?.isVisible();
     playerCloud.position.set(
       0,
-      (playerCloud.visible ? PLAYER_CLOUD_Y : 52) * stageScale + cloudVerticalOffset,
+      (legacyCloudVisible ? PLAYER_CLOUD_Y : 52) * stageScale + cloudVerticalOffset,
     );
     playerEvolution.position.set(
       0,
-      (playerCloud.visible ? PLAYER_WITH_CLOUD_Y : PLAYER_WITHOUT_CLOUD_Y) * stageScale + evolutionVerticalOffset,
+      (legacyCloudVisible ? PLAYER_WITH_CLOUD_Y : PLAYER_WITHOUT_CLOUD_Y) * stageScale + evolutionVerticalOffset,
     );
     playerBody
       .clear()
@@ -240,6 +259,7 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     player.scale.set(1);
     beginPickupRangeTransition();
     drawPickupIndicator(displayedPickupRange);
+    bee?.refresh();
   }
 
   function updatePickupRangeIndicator(dt: number) {
@@ -283,6 +303,8 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
   }
 
   function move(inputX: number, inputY: number, dt: number, blocked: boolean) {
+    const startX = player.x;
+    const startY = player.y;
     if (!blocked) {
       player.x += inputX * upgrades.speed * getSpeedMultiplier() * dt;
       player.y += inputY * upgrades.speed * getSpeedMultiplier() * dt;
@@ -295,6 +317,7 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
       PLAYABLE_BOUNDS.top,
       Math.min(PLAYABLE_BOUNDS.bottom, player.y),
     );
+    bee?.update(dt, blocked ? 0 : player.x - startX, blocked ? 0 : player.y - startY);
   }
 
   function updateIdleVisual(
@@ -303,6 +326,7 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     evolving: boolean,
     inputMagnitude: number,
   ) {
+    if (bee?.isVisible()) return;
     const stageIndex = deps.getStageIndex();
     const waterWorldActive = deps.getWaterWorldActive?.() ?? false;
     const stageScale =
@@ -350,6 +374,8 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     redraw,
     move,
     updateIdleVisual,
+    getVisualGroundGlobalPosition,
+    getPosedShadow,
     updatePickupRangeIndicator,
     pulsePickupRangeIndicator,
     resetForNewWorld,
