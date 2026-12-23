@@ -157,6 +157,13 @@ async function bootstrap() {
     });
   }
 
+  /** A label drawn over the ground, outlined so it reads on light art too. */
+  function worldLabel(content: string, size: number, color: number) {
+    const text = label(content, size, color);
+    text.style.stroke = { color: 0x1c2440, width: Math.max(3, size / 6), join: "round" };
+    return text;
+  }
+
   const assetRegistry = createSceneAssetRegistry();
   await assetRegistry.loadManifests([
     SHARED_ASSET_MANIFEST,
@@ -567,15 +574,13 @@ async function bootstrap() {
     .circle(0, 0, 39)
     .stroke({ color: 0xb6c7ff, width: 5 });
   upgradeStationShape.visible = false;
-  const upgradeBase = createUpgradeBase();
   const upgradeStationCore = new Graphics();
-  const upgradeStationText = label("UPGRADE", 28, 0xffffff);
+  const upgradeStationText = worldLabel("UPGRADE", 28, 0xffffff);
   upgradeStationText.anchor.set(0.5);
-  upgradeStationText.position.set(0, -92);
-  const upgradeAlert = label("!", 34, 0xfff2a6);
+  const upgradeAlert = worldLabel("!", 34, 0xfff2a6);
   upgradeAlert.anchor.set(0.5);
-  upgradeAlert.position.set(58, -58);
   upgradeAlert.visible = false;
+  const upgradeBase = createUpgradeBase({ title: upgradeStationText, alert: upgradeAlert });
   upgradeStation.addChild(
     upgradeStationShape,
     upgradeBase.sprite,
@@ -3173,7 +3178,7 @@ async function bootstrap() {
   baseIndicator.visible = false;
   const directionalArrowTrail = new DirectionalArrowTrail(hudFrames.nestArrow);
   world.addChildAt(directionalArrowTrail.container, world.getChildIndex(base));
-  const tutorialIndicatorLabel = label("", 14, 0xfff2a6);
+  const tutorialIndicatorLabel = worldLabel("", 14, 0xfff2a6);
   tutorialIndicatorLabel.anchor.set(0.5);
   tutorialIndicatorLabel.position.set(0, 48);
   tutorialIndicatorLabel.visible = false;

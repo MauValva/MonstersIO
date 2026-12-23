@@ -24,6 +24,9 @@ type CounterPlacement = { x: number; y: number; rotation: number };
 const COUNTER_ON_ART = { x: 4, y: 45, rotation: (-6 * Math.PI) / 180 };
 const LEGACY_SIGN_SIZE = { width: 205, height: 179 };
 const LEGACY_UPGRADE_WIDTH = 172;
+/** Where the station's texts sit around its base, from the pivot. */
+const UPGRADE_LABELS_ON_ART = { title: { x: 0, y: -124 }, alert: { x: 84, y: -84 } };
+const LEGACY_UPGRADE_LABELS = { title: { x: 0, y: -92 }, alert: { x: 58, y: -58 } };
 
 /** The sign of the passage to the next world, with the counter written on it. */
 export function createWorldSign(
@@ -100,14 +103,20 @@ export function createMineWarning(position: { x: number; y: number }) {
   };
 }
 
-/** The upgrade station's base. Its old art arrives late, with the menu images. */
-export function createUpgradeBase() {
+/**
+ * The upgrade station's base, with its texts placed around it. Its old art arrives
+ * late, with the menu images.
+ */
+export function createUpgradeBase(labels: { title: Container; alert: Container }) {
   const sprite = new Sprite(Texture.EMPTY);
   sprite.anchor.set(0.5);
   let legacy = Texture.EMPTY;
   let art: WorldObjectArt | null = null;
 
   function apply() {
+    const places = art ? UPGRADE_LABELS_ON_ART : LEGACY_UPGRADE_LABELS;
+    labels.title.position.copyFrom(places.title);
+    labels.alert.position.copyFrom(places.alert);
     if (art) {
       sprite.texture = art.upgradeBase;
       sprite.scale.set(1 / IMAGE_SCALE);
@@ -120,6 +129,7 @@ export function createUpgradeBase() {
     );
   }
 
+  apply();
   return {
     sprite,
     shadowSprite: sprite,
