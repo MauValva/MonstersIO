@@ -67,11 +67,11 @@ export const WATER_LEVEL_DESIGN: WorldLevelDesignConfig = {
     { x: 1450, y: -920 },
     { x: 1880, y: 620 },
     // TL — sparse submerged ruins cover.
-    { x: 720, y: -2850 },
+    { x: 720, y: -2450 },
     { x: 1650, y: -2200 },
     // BR — sparse marine grotto cover.
     { x: 4700, y: 2250 },
-    { x: 5550, y: 3150 },
+    { x: 5550, y: 2600 },
     // TC — one distant abyss cover.
     { x: 3000, y: -2500 },
   ],
