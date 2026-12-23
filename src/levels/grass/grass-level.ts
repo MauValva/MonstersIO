@@ -24,6 +24,7 @@ import {
   GRASS_DETAILS,
   GRASS_HIDEOUT_PROPORTION,
   GRASS_ORNAMENTS,
+  GRASS_ROCKS,
 } from "./grass-scenery";
 
 export type GrassWorldLevel = Level & {
@@ -91,6 +92,12 @@ export function createGrassWorldLevel(
     drawScatteredItems(ornaments, GRASS_ORNAMENTS, imagesOf(GRASS_ORNAMENTS), {
       layer: shadows,
       textures: imagesOf(GRASS_ORNAMENTS, "-sombra"),
+    });
+    const rockImages = (suffix = "") =>
+      Object.fromEntries(GRASS_ROCKS.map(({ kind }) => [kind, object(kind + suffix)]));
+    drawScatteredItems(ornaments, GRASS_ROCKS, rockImages(), {
+      layer: shadows,
+      textures: rockImages("-sombra"),
     });
     setTextures({
       base: image("esconderijo-base"),
