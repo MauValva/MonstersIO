@@ -56,6 +56,7 @@ import {
   RIVALS_START_ACTIVE,
   SESSION_PACING_CONFIG,
   SPECIAL_EGG_CONFIG,
+  STAGES,
   UPGRADE_CONFIG,
   WORLD,
   getStageVisualScale,
@@ -5447,7 +5448,7 @@ async function bootstrap() {
         stackVisualController.onEggCollected(carried);
         if (getActiveTutorialTarget() === "EGG") {
           tutorialEggsCollected += 1;
-          if (tutorialEggsCollected < 2) {
+          if (tutorialEggsCollected < STAGES[1].threshold) {
             tutorialEgg = findNearestTutorialEgg(egg);
             setTutorialTarget(tutorialEgg ? "EGG" : "NEST");
           } else {

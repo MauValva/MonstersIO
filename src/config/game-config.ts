@@ -188,10 +188,11 @@ export const SESSION_PACING_CONFIG = {
 } as const;
 
 export const INITIAL_EGG_POSITIONS: Point[] = [
-  { x: 3050, y: 3180 },
-  { x: 2700, y: 3100 },
-  { x: 3350, y: 3000 },
-  { x: 2500, y: 2850 },
+  // The first four form an arc around the player that leads back to the nest.
+  { x: 2870, y: 3090 },
+  { x: 3060, y: 2960 },
+  { x: 3250, y: 3050 },
+  { x: 3300, y: 3260 },
   { x: 3500, y: 2600 },
   { x: 3000, y: 2350 },
   { x: 2150, y: -700 },
