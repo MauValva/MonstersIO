@@ -56,3 +56,93 @@ export function scatterItems(request: ScatterRequest): ScatteredItem[] {
   }
   return items;
 }
+
+type SceneryScatter = Pick<ScatterRequest, "cellSize" | "kinds" | "seed"> & { inset: number };
+
+type SceneryDistributionConfig = {
+  area: ScatterArea;
+  clearingGroups: readonly { points: readonly Point[]; radius: number }[];
+  ornaments: SceneryScatter;
+  details: SceneryScatter;
+  detailClearingRadius: number;
+  rockClearings: readonly ScatterClearing[];
+  bottomRocks: { kind: string; fractions: readonly number[] };
+  scatteredRocks: Omit<SceneryScatter, "kinds"> & { kind: string };
+  sizes: Readonly<Record<string, readonly [number, number]>>;
+  shadowDrop: number;
+};
+
+export function createSceneryDistribution(config: SceneryDistributionConfig) {
+  const { area, sizes, shadowDrop } = config;
+  const inset = (distance: number) => ({
+    left: area.left + distance,
+    right: area.right - distance,
+    top: area.top + distance,
+    bottom: area.bottom - distance,
+  });
+  const clear = (points: readonly Point[], radius: number): ScatterClearing[] =>
+    points.map(({ x, y }) => ({ x, y, radius }));
+  const clearings = config.clearingGroups.flatMap(({ points, radius }) => clear(points, radius));
+  const place = ({ inset: distance, ...request }: SceneryScatter, avoid: readonly ScatterClearing[]) =>
+    scatterItems({ ...request, area: inset(distance), clearings: avoid });
+
+  const ornaments = place(config.ornaments, clearings);
+  const details = place(config.details, [
+    ...clearings,
+    ...clear(ornaments, config.detailClearingRadius),
+  ]);
+
+  const rockClearings = (kind: string) => {
+    const [width, height] = sizes[kind];
+    const reach = Math.hypot(width / 2, height / 2 + shadowDrop);
+    return [...clearings, ...config.rockClearings].map((spot) => ({
+      ...spot,
+      radius: spot.radius + reach,
+    }));
+  };
+  const { kind: scatteredRockKind, ...scatteredRocks } = config.scatteredRocks;
+  const rocks = [
+    ...placeBottomRocks(area, config.bottomRocks, sizes, rockClearings(config.bottomRocks.kind)),
+    ...place({ ...scatteredRocks, kinds: [scatteredRockKind] }, rockClearings(scatteredRockKind)),
+  ];
+
+  return {
+    ornaments: ornaments.filter((item) => awayFromRocks(item, rocks, sizes, shadowDrop, shadowDrop)),
+    details: details.filter((item) => awayFromRocks(item, rocks, sizes, 0, shadowDrop)),
+    rocks,
+  };
+}
+
+function placeBottomRocks(
+  { left, right, bottom }: ScatterArea,
+  { kind, fractions }: SceneryDistributionConfig["bottomRocks"],
+  sizes: SceneryDistributionConfig["sizes"],
+  clearings: readonly ScatterClearing[],
+): ScatteredItem[] {
+  const [width, height] = sizes[kind];
+  const edgeX = (fraction: number) => left + (right - left) * fraction;
+  const positions = [left + width / 2, ...fractions.map(edgeX), right - width / 2];
+  const y = bottom - height / 2;
+  return positions
+    .map((x, index) => ({ x, y, kind, mirrored: index % 2 === 1 }))
+    .filter((rock) => clearings.every((spot) =>
+      Math.hypot(rock.x - spot.x, rock.y - spot.y) >= spot.radius));
+}
+
+function awayFromRocks(
+  item: ScatteredItem,
+  rocks: readonly ScatteredItem[],
+  sizes: SceneryDistributionConfig["sizes"],
+  itemShadowDrop: number,
+  rockShadowDrop: number,
+) {
+  const [width, height] = sizes[item.kind];
+  return rocks.every((rock) => {
+    const [rockWidth, rockHeight] = sizes[rock.kind];
+    const yDistance = item.y - rock.y;
+    const halfHeight = (height + rockHeight) / 2;
+    return Math.abs(item.x - rock.x) > (width + rockWidth) / 2 ||
+      yDistance < -halfHeight - itemShadowDrop ||
+      yDistance > halfHeight + rockShadowDrop;
+  });
+}
