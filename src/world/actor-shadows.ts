@@ -25,7 +25,7 @@ export function createActorShadows(
 ) {
   const layer = new Container();
   const filter = new ColorMatrixFilter();
-  const setStyle = (next: FixedShadowStyle) => { filter.matrix = shadowMatrix(next); };
+  const setStyle = (next: FixedShadowStyle = style) => { filter.matrix = shadowMatrix(next); };
   setStyle(style);
   layer.filters = [filter];
   const shadows: Sprite[] = [];

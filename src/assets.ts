@@ -1,7 +1,5 @@
 // Shared by the loader and production build: originals stay in public/assets.
 export const ORIGINAL_ASSETS = {
-  waterWorldPlayerNest: './assets/Arts/Environment/WaterWorld/PlayerNest.png',
-  worldAtlas: './assets/Arts/Environment/EggMineWaterWorld.png',
   player: './assets/Arts/Player/Player_EvoMonster.png',
   upgradeUi: './assets/Arts/UI/UI_Upgrades.png',
   upgradeBase: './assets/Arts/Environment/UpgradeBase.png',
@@ -38,11 +36,6 @@ export const WATER_WORLD_RIVAL_ASSETS = {
   nest02: './assets/Arts/Environment/WaterWorld/EnemyNest_02.png',
   cloud: './assets/Arts/Environment/WaterWorld/WaterCloud.png',
 } as const;
-
-export const LAVA_WORLD_PLAQUE_ASSET =
-  './assets/Arts/Environment/WaterWorld/LavaWorld_Plaque.png';
-export const LAVA_WORLD_PORTAL_ASSET =
-  './assets/Arts/Environment/WaterWorld/LavaPortal.png';
 
 export const GRASS_WORLD_PLAYER_NEST_ASSET =
   './assets/Arts/Environment/GrassWorld/v3/ninho.webp';

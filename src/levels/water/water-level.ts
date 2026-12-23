@@ -1,9 +1,8 @@
-import type { Sprite } from "pixi.js";
 import type { SceneAssetRegistry } from "../../assets/scene-asset-registry";
 import { GOLD_MINE_CONFIG } from "../../config/game-config";
 import type { SceneContext } from "../../game/scene-context";
 import { createSceneryDistribution } from "../../world/scatter";
-import { DRAWN_MAP, SHADOW_DROP } from "../../world/world-scenery";
+import { DRAWN_MAP, SHADOW_DROP, type FixedShadowStyle } from "../../world/world-scenery";
 import { createLayeredScenery, createSceneryLevel } from "../scenery-level";
 import {
   WATER_SCENERY_MANIFEST,
@@ -18,6 +17,11 @@ export type WaterWorldLevel = ReturnType<typeof createWaterWorldLevel>;
 const { player, nest, rivals, eggMine, hideouts = [] } = WATER_LEVEL_DESIGN;
 const LARGE_ROCK = "pedra-grande";
 const MEDIUM_ROCK = "pedra-media";
+
+export const WATER_SHADOW_STYLE: FixedShadowStyle = { color: 0x0b2f52, alpha: 0.5 };
+export const WATER_NEST_SIZE = { width: 209, height: 185 };
+// The evolution cutscene was framed around the original portal's dimensions.
+export const WATER_PORTAL_SIZE = { width: 340, height: 285 };
 
 export const WATER_CLEARING_GROUPS = [
   { points: [player.initialPosition], radius: 260 },
@@ -69,7 +73,7 @@ export const WATER_DISTRIBUTION = createSceneryDistribution({
   shadowDrop: SHADOW_DROP.ornament,
 });
 
-export function createWaterWorldLevel(context: SceneContext, assets: SceneAssetRegistry, marker: Sprite) {
+export function createWaterWorldLevel(context: SceneContext, assets: SceneAssetRegistry) {
   const scenery = createLayeredScenery(assets, {
     ...WATER_DISTRIBUTION,
     manifest: WATER_SCENERY_MANIFEST,
@@ -80,11 +84,9 @@ export function createWaterWorldLevel(context: SceneContext, assets: SceneAssetR
       proportion: 194 / 200,
       coverProportion: 180 / 215,
     },
-    shadow: { color: 0x0b2f52, alpha: 0.5 },
+    shadow: WATER_SHADOW_STYLE,
     fallbackColor: 0x3da5a8,
-    legacyObjects: true,
   });
-  scenery.root.addChild(marker);
   return {
     ...createSceneryLevel(context, {
       id: "water-world",

@@ -71,7 +71,6 @@ type LayeredSceneryConfig = {
   objectId(name: string): string;
   hideouts: { positions: readonly Point[]; proportion: number; coverProportion?: number };
   fallbackColor?: number;
-  legacyObjects?: boolean;
   shadow: FixedShadowStyle;
   details: readonly ScatteredItem[];
   ornaments: readonly ScatteredItem[];
@@ -108,7 +107,7 @@ export function createLayeredScenery(assets: SceneAssetRegistry, config: Layered
 
   let objectArt: WorldObjectArt | null = null;
   function drawScenery() {
-    if (!config.legacyObjects) objectArt = {
+    objectArt = {
       signBase: object("placa-base"),
       signLock: object("placa-cadeado"),
       mineBase: object("mina-base"),

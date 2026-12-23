@@ -10,7 +10,12 @@ import { createUpgradeAssetLoader } from "./upgrade-assets";
 import { createLevelManager } from "./levels/level-manager";
 import type { LevelId } from "./levels/level-types";
 import { createGrassWorldLevel } from "./levels/grass/grass-level";
-import { createWaterWorldLevel } from "./levels/water/water-level";
+import {
+  createWaterWorldLevel,
+  WATER_NEST_SIZE,
+  WATER_PORTAL_SIZE,
+  WATER_SHADOW_STYLE,
+} from "./levels/water/water-level";
 import { createSceneRuntime } from "./levels/scene-runtime";
 import { createGameSession } from "./game/game-session";
 import { createSceneEventBus, type SceneContext } from "./game/scene-context";
@@ -110,7 +115,6 @@ import {
 
 /** In world units. */
 const GRASS_PORTAL_WIDTH = 300;
-const WATER_NEST_SCALE = 1.2;
 
 const app = new Application();
 async function bootstrap() {
@@ -178,9 +182,7 @@ async function bootstrap() {
   const grassWorldEnemyNest02Texture = assetRegistry.get("grassWorldEnemyNest02");
   const grassWorldCloudTexture = assetRegistry.get("grassWorldCloud");
   const waterWorldPlayerNestTexture = assetRegistry.get("waterWorldPlayerNest");
-  const lavaWorldPlaqueTexture = assetRegistry.get("lavaWorldPlaque");
-  const lavaWorldPortalTexture = assetRegistry.get("lavaWorldPortal");
-  const worldAtlasTexture = assetRegistry.get("worldAtlasTexture");
+  const waterWorldPortalTexture = assetRegistry.get("waterWorldPortal");
   const playerEvolutionTexture = assetRegistry.get("playerEvolutionTexture");
   const eggTexture = assetRegistry.get("eggTexture");
   const hudTexture = assetRegistry.get("hudTexture");
@@ -217,7 +219,6 @@ async function bootstrap() {
       assets: assetRegistry,
       textures: {
         waterWorldPlayerNestTexture,
-        worldAtlasTexture,
         playerEvolutionTexture,
         eggTexture,
         hudTexture,
@@ -277,16 +278,6 @@ async function bootstrap() {
       ),
     });
   });
-  // EggMineWaterWorld.png contains three independent environment artworks:
-  // Egg Mine, the old portal (unused), and the locked Water World sign.
-  const worldAtlasFrame = (x: number, y: number, width: number, height: number) =>
-    new Texture({
-      source: worldAtlasTexture.source,
-      frame: new Rectangle(x, y, width, height),
-    });
-  const worldAtlasTextures = {
-    waterWorld: worldAtlasFrame(670, 0, 354, 309),
-  };
   // These markers sit halfway along the route from the player's Nest toward
   // the rival Nests. They are introduced together with the upgrade station.
   const eggMineMarkers = new Container();
@@ -312,11 +303,6 @@ async function bootstrap() {
     });
   }
   eggMineMarkers.visible = false;
-  const waterWorldSceneMarker = new Sprite(lavaWorldPlaqueTexture);
-  waterWorldSceneMarker.anchor.set(0.5);
-  waterWorldSceneMarker.position.set(3100, 4085);
-  waterWorldSceneMarker.width = 205;
-  waterWorldSceneMarker.height = 179;
   const waterWorldCounter = new Text({
     text: "1/10",
     style: new TextStyle({
@@ -327,24 +313,8 @@ async function bootstrap() {
     }),
   });
   waterWorldCounter.anchor.set(0.5);
-  // Ajuste manual do contador da placa Water World.
-  const WATER_WORLD_COUNTER_X = 3115;
-  const WATER_WORLD_COUNTER_Y = 4097;
-  const WATER_WORLD_COUNTER_ROTATION = -0.12;
-  const waterWorldSign = createWorldSign(
-    {
-      texture: worldAtlasTextures.waterWorld,
-      counter: {
-        x: WATER_WORLD_COUNTER_X,
-        y: WATER_WORLD_COUNTER_Y,
-        rotation: WATER_WORLD_COUNTER_ROTATION,
-      },
-    },
-    waterWorldCounter,
-    { x: 3100, y: 4085 },
-  );
-  const waterWorldMarker = waterWorldSign.node;
-  const waterLevel = createWaterWorldLevel(sceneContext, assetRegistry, waterWorldSceneMarker);
+  const worldSign = createWorldSign(waterWorldCounter, { x: 3100, y: 4085 });
+  const waterLevel = createWaterWorldLevel(sceneContext, assetRegistry);
   const campaignManager = new CampaignManager(session, CAMPAIGN_CONFIG, [
       grassLevel.id,
       waterLevel.id,
@@ -355,7 +325,8 @@ async function bootstrap() {
       ? waterLevel.id
       : campaignManager.getInitialWorldId()),
   );
-  if (levelManager.activeId === grassLevel.id) await grassLevel.loadScenery();
+  await levelManager.active?.loadScenery?.().catch((error: unknown) =>
+    console.error("Initial scenery failed to load", error));
   const getActiveLevelDesign = () =>
     levelManager.active?.design ?? grassLevel.design;
   const grassWorldLayer = grassLevel.root;
@@ -364,17 +335,7 @@ async function bootstrap() {
   const waterBushes = waterLevel.bushes;
   const getActiveBushes = () =>
     levelManager.activeId === "water-world" ? waterBushes : bushes;
-  world.addChild(
-    levelLayers,
-    waterWorldMarker,
-    waterWorldCounter,
-    eggMineMarkers,
-  );
-  const initialWaterWorld = levelManager.activeId === "water-world";
-  waterWorldMarker.visible = !initialWaterWorld;
-  // The same counter sits on the Water plaque in Grass and on the Lava
-  // plaque in Water, so it is visible in both active worlds.
-  waterWorldCounter.visible = true;
+  world.addChild(levelLayers, worldSign.node, eggMineMarkers);
   const enemyFrames = [grassWorldEnemyRedTexture, grassWorldEnemyBatTexture];
   const enemyNestFrames = [grassWorldEnemyNest01Texture, grassWorldEnemyNest02Texture];
   // Geometry-only source: no bitmap download/upload. The whole panel stays
@@ -476,15 +437,9 @@ async function bootstrap() {
     magnet: featureTexture(250, 8, 205, 238),
     orbit: featureTexture(445, 8, 180, 238),
     coin: featureTexture(635, 8, 205, 238),
-    upgradeBase: featureTexture(770, 190, 120, 145),
     fugitive: featureTexture(850, 12, 165, 220),
     speed: featureTexture(20, 285, 230, 227),
-    goldMine: featureTexture(245, 225, 520, 287),
-    eggMineIndicator: featureTexture(820, 315, 204, 197),
   };
-  for (const marker of eggMineMarkerRuntimes) {
-    marker.art.setLegacyTexture(featureTextures.eggMineIndicator);
-  }
   // Keep the original 354.8 x 295.666... logical cell at every progression scale.
   const eggResolutionScale = 1774 / eggColumns / eggFrames[0].width;
   const base = new Container();
@@ -1362,7 +1317,6 @@ async function bootstrap() {
 
   const goldMineSystem = createGoldMineSystem({
     layer: goldMineLayer,
-    texture: featureTextures.goldMine,
     onPayout: spawnGoldMinePayout,
     onMetric: (metric, details) => {
       if (PACING_DIRECTOR_CONFIG.debug)
@@ -1372,7 +1326,7 @@ async function bootstrap() {
   // Eggs must render in front of the mine artwork when they land around it.
   world.setChildIndex(goldMineLayer, world.getChildIndex(eggLayer));
   const worldObjects = createWorldObjects([
-    waterWorldSign,
+    worldSign,
     goldMineSystem,
     ...eggMineMarkerRuntimes.map(({ art }) => art),
     upgradeBase,
@@ -2458,14 +2412,11 @@ async function bootstrap() {
   const { enemies, nestSprites } = enemySystem;
   const actorShadows = createActorShadows(world);
   function updateActorShadows() {
-    // Only Grass World has the flat ground these shadows were drawn for.
-    if (levelManager.activeId !== "grass-world") {
-      actorShadows.update([]);
-      return;
-    }
     const { first, last } = SHADOW_DROP.creature;
+    const evolutionCount = levelManager.activeId === waterLevel.id
+      ? waterWorldEvolutionTextures.length : playerEvolutionFrames.length;
     const playerDrop =
-      first + (last - first) * Math.min(1, progression.stageIndex / (playerEvolutionFrames.length - 1));
+      first + (last - first) * Math.min(1, progression.stageIndex / (evolutionCount - 1));
     const eggSprites = eggSystem.eggs
       .map((egg) => egg.children[0])
       .filter((child): child is Sprite => child instanceof Sprite);
@@ -3104,7 +3055,6 @@ async function bootstrap() {
           frame.source = loadedUpgradeUi.source;
           frame.update();
         }
-        upgradeBase.setLegacyTexture(featureTextures.upgradeBase);
         upgradeUiPlaceholder.destroy();
         upgradeAssetsReady = true;
         upgradeLoadStatus.visible = false;
@@ -4395,12 +4345,13 @@ async function bootstrap() {
     );
     sprite.texture = isPortal
       ? waterWorldActive
-        ? lavaWorldPortalTexture
+        ? waterWorldPortalTexture
         : grassWorldPortalTexture
       : waterWorldActive
         ? waterWorldEvolutionTextures[waterEvolutionIndex]
         : playerEvolutionFrames[Math.min(index, playerEvolutionFrames.length - 1)];
     sprite.scale.set(1);
+    if (isPortal && waterWorldActive) sprite.setSize(WATER_PORTAL_SIZE.width, WATER_PORTAL_SIZE.height);
     sprite.position.set(0, evolutionLayout?.monsterY ?? 0);
   }
 
@@ -4671,8 +4622,7 @@ async function bootstrap() {
       // Keep the portal UI on the current world until the portal reaches the
       // Water World reveal threshold in the dedicated timeline below.
       camera.visible = true;
-      waterWorldMarker.visible = false;
-      waterWorldCounter.visible = false;
+      worldSign.node.visible = false;
       base.visible = false;
       player.visible = false;
       eggLayer.visible = false;
@@ -4758,8 +4708,7 @@ async function bootstrap() {
         campaignWorldTransitionActivated = true;
         camera.visible = true;
         activateNextCampaignWorld();
-        waterWorldMarker.visible = false;
-        waterWorldCounter.visible = false;
+        worldSign.node.visible = false;
       }
       if (evolutionElapsed >= 1.62) finishEvolutionSequence();
       return;
@@ -4888,8 +4837,7 @@ async function bootstrap() {
       portalActivationFx.visible = true;
       nestSprite.visible = true;
       base.visible = true;
-      waterWorldMarker.visible = levelManager.activeId !== "water-world";
-      waterWorldCounter.visible = true;
+      worldSign.node.visible = true;
       progression.enterActiveWorld();
       camera.visible = true;
       player.visible = true;
@@ -4900,7 +4848,6 @@ async function bootstrap() {
       goldMineLayer.visible = true;
       // Upgrade Station keeps its normal visibility rule below: it appears
       // only when an upgrade is unlocked and the player has enough currency.
-      waterWorldCounter.visible = true;
     }
     sessionTelemetry.record(time, "EVOLUTION", "MACRO", String(evolutionTarget));
     lastEvolutionTime = time;
@@ -5023,7 +4970,13 @@ async function bootstrap() {
     if (levelManager.active) worldObjects.enter(levelManager.active);
     const inWaterWorld = design.worldId === "water-world";
     nestSprite.texture = inWaterWorld ? waterWorldPlayerNestTexture : grassWorldPlayerNestTexture;
-    nestSprite.scale.set(inWaterWorld ? WATER_NEST_SCALE : 1 / IMAGE_SCALE);
+    if (inWaterWorld) {
+      nestSprite.setSize(WATER_NEST_SIZE.width, WATER_NEST_SIZE.height);
+      waterWorldCounter.text = `${getWaterWorldEvolutionNumber()}/10`;
+    } else {
+      nestSprite.scale.set(1 / IMAGE_SCALE);
+    }
+    actorShadows.setStyle(inWaterWorld ? WATER_SHADOW_STYLE : undefined);
     base.position.copyFrom(design.nest.position);
     // Keep the upgrade station close to the active player's Nest in both worlds.
     upgradeStation.position.set(design.nest.position.x + 300, design.nest.position.y);
@@ -5171,7 +5124,8 @@ async function bootstrap() {
     if (firstGoldMineSpawned && goldMineSnapshot.state === "EXHAUSTED") {
       eggMineMarkersRetired = true;
     }
-    waterWorldSign.setLocked(!progression.isPortalActive && !progression.isPortalCompleted);
+    worldSign.setLocked(levelManager.activeId === waterLevel.id ||
+      (!progression.isPortalActive && !progression.isPortalCompleted));
     eggMineMarkers.visible =
       levelManager.activeId === "grass-world" &&
       !eggMineMarkersRetired &&

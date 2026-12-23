@@ -20,7 +20,7 @@ export type Level = {
   load?(): void;
   /** Loads images only this world uses. Safe to call again; entering also calls it. */
   loadScenery?(): Promise<void>;
-  /** Art of the sign, mine and upgrade base; null or absent keeps the old art. */
+  /** Art of the sign, mine and upgrade base; null or absent means the art is not ready. */
   getObjectArt?(): WorldObjectArt | null;
   enter(): void;
   exit(): void;

@@ -1,7 +1,4 @@
 import {
-  GAME_ASSETS,
-  LAVA_WORLD_PLAQUE_ASSET,
-  LAVA_WORLD_PORTAL_ASSET,
   WATER_WORLD_OBJECT_ASSETS,
   WATER_WORLD_SCENERY_ASSETS,
   WATER_WORLD_EVOLUTION_ASSETS,
@@ -12,9 +9,8 @@ import type { SceneAssetManifest } from "../../assets/scene-asset-types";
 export const WATER_WORLD_ASSET_MANIFEST: SceneAssetManifest = {
   sceneId: "water-world",
   assets: [
-    { id: "waterWorldPlayerNest", path: GAME_ASSETS.waterWorldPlayerNest, scope: "SCENE" },
-    { id: "lavaWorldPlaque", path: LAVA_WORLD_PLAQUE_ASSET, scope: "SCENE" },
-    { id: "lavaWorldPortal", path: LAVA_WORLD_PORTAL_ASSET, scope: "SCENE" },
+    { id: "waterWorldPlayerNest", path: WATER_WORLD_SCENERY_ASSETS.ninho, scope: "SCENE" },
+    { id: "waterWorldPortal", path: WATER_WORLD_SCENERY_ASSETS.portal, scope: "SCENE" },
     ...WATER_WORLD_EVOLUTION_ASSETS.map((path, index) => ({
       id: `waterWorldEvolution${String(index + 1).padStart(2, "0")}`,
       path,
@@ -31,13 +27,12 @@ export const WATER_WORLD_ASSET_MANIFEST: SceneAssetManifest = {
 export const waterSceneryId = (name: string) => "waterScenery:" + name;
 export const waterObjectId = (name: string) => "waterObject:" + name;
 
-export const WATER_SCENERY_ASSETS = Object.fromEntries(
+const WATER_SCENERY_ASSETS = Object.fromEntries(
   Object.entries(WATER_WORLD_SCENERY_ASSETS).filter(([name]) =>
     !name.startsWith("ninho") && !name.startsWith("portal")),
 );
-export const WATER_ROCK_ASSETS = Object.fromEntries(
-  Object.entries(WATER_WORLD_OBJECT_ASSETS).filter(([name]) => name.startsWith("pedra-")),
-);
+const WATER_OBJECT_ASSETS = Object.entries(WATER_WORLD_OBJECT_ASSETS)
+  .filter(([name]) => !name.startsWith("ninho-inimigo"));
 
 export const WATER_SCENERY_MANIFEST: SceneAssetManifest = {
   sceneId: "water-world",
@@ -45,7 +40,7 @@ export const WATER_SCENERY_MANIFEST: SceneAssetManifest = {
     ...Object.entries(WATER_SCENERY_ASSETS).map(([name, path]) => ({
       id: waterSceneryId(name), path, scope: "SCENE" as const,
     })),
-    ...Object.entries(WATER_ROCK_ASSETS).map(([name, path]) => ({
+    ...WATER_OBJECT_ASSETS.map(([name, path]) => ({
       id: waterObjectId(name), path, scope: "SCENE" as const,
     })),
   ],
