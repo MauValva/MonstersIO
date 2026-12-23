@@ -17,6 +17,7 @@ export type Enemy = {
   body: Graphics;
   eyes: Graphics;
   art: Sprite;
+  crown: Graphics;
   cloud: Sprite;
   eggs: Container[];
   target: Container | null;
@@ -35,6 +36,7 @@ type EnemyDepositAnimation = { enemy: Enemy; eggs: Container[]; elapsed: number 
 export type EnemyEggApi = {
   eggs: Container[];
   carriedEggs: Container[];
+  spawnEgg: (position: Point, stageIndex: number) => Container;
   getEggData: (egg: Container) => {
     type: "NORMAL" | "COIN";
     source: "WORLD" | "CLUSTER" | "FUGITIVE" | "FUGITIVE_JACKPOT" | "GOLD_MINE";
@@ -155,11 +157,16 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       .circle(0, -26, 94).fill({ color: 0xffe88a, alpha: 0.26 })
       .circle(0, -26, 78).stroke({ color: 0xfff4b4, width: 5 });
     growthGlow.alpha = 0;
-    container.addChild(growthGlow, cloud, art, body, eyes);
+    const crown = new Graphics()
+      .poly([-25, -22, -12, -12, 0, -29, 12, -12, 25, -22, 19, 0, -19, 0])
+      .fill(0xffd54a)
+      .stroke({ color: 0x75400e, width: 3 });
+    crown.visible = false;
+    container.addChild(growthGlow, cloud, art, body, eyes, crown);
     deps.world.addChild(container);
     container.visible = false;
     return {
-      container, body, eyes, art, cloud, eggs: [], target: null, interestTarget: null,
+      container, body, eyes, art, crown, cloud, eggs: [], target: null, interestTarget: null,
       stage: getRivalStage("hatchling", deps.getPlayerEvolution(), 0),
       growthGlow, growthElapsed: null, homeBase, dazedUntil: 0, collected: 0, depositing: false,
     };
@@ -195,6 +202,8 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
 
   function applyVisualScale(enemy: Enemy) {
     enemy.container.scale.set(baseVisualScale * RIVAL_STAGES[enemy.stage].scale);
+    enemy.crown.y = enemy.art.y - enemy.art.height / 2;
+    enemy.crown.visible = enemy.stage === "king";
   }
 
   function updateVisuals(visuals: EnemyVisualSet) {
@@ -228,6 +237,50 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     }
   }
 
+  function getNextStage(enemy: Enemy) {
+    return getRivalStage(enemy.stage, deps.getPlayerEvolution(), enemy.collected, enemy === enemies[0]);
+  }
+
+  function isReturningToBecomeKing(enemy: Enemy) {
+    return enemy.stage !== "king" && getNextStage(enemy) === "king";
+  }
+
+  function canChase(enemy: Enemy) {
+    return !enemy.depositing && deps.getTime() >= enemy.dazedUntil && !isReturningToBecomeKing(enemy);
+  }
+
+  function moveToward(enemy: Enemy, destination: Point, step: number) {
+    const dx = destination.x - enemy.container.x;
+    const dy = destination.y - enemy.container.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance <= step) {
+      enemy.container.position.copyFrom(destination);
+      return true;
+    }
+    enemy.container.x += dx * step / distance;
+    enemy.container.y += dy * step / distance;
+    return false;
+  }
+
+  function patrolDestination(enemy: Enemy) {
+    const { x, y } = enemy.homeBase.position;
+    const angle = Math.atan2(enemy.container.y - y, enemy.container.x - x) + RIVAL_SETTINGS.kingPatrolLookahead;
+    const radius = RIVAL_SETTINGS.kingPatrolRadius;
+    return {
+      x: Math.max(PLAYABLE_BOUNDS.left, Math.min(PLAYABLE_BOUNDS.right, x + radius * Math.cos(angle))),
+      y: Math.max(PLAYABLE_BOUNDS.top, Math.min(PLAYABLE_BOUNDS.bottom, y + radius * Math.sin(angle))),
+    };
+  }
+
+  function beginDelivery(enemy: Enemy) {
+    enemy.depositing = true;
+    if (enemy.eggs.length === 0) {
+      finishDelivery(enemy, 0);
+      return;
+    }
+    enemyDepositAnimations.push({ enemy, eggs: enemy.eggs.splice(0), elapsed: 0 });
+  }
+
   function updateEnemy(
     enemy: Enemy,
     dt: number,
@@ -236,6 +289,18 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
   ) {
     if (enemy.depositing) return;
     const { capacity, speed } = RIVAL_STAGES[enemy.stage];
+    if (isReturningToBecomeKing(enemy)) {
+      enemy.target = null;
+      enemy.interestTarget = null;
+      if (moveToward(enemy, enemy.homeBase.position, speed * dt)) beginDelivery(enemy);
+      else updateEggQueue(enemy, dt);
+      return;
+    }
+    if (enemy.stage === "king") {
+      moveToward(enemy, chasingPlayer ? deps.getPlayerPosition() : patrolDestination(enemy), speed * dt);
+      updateEggQueue(enemy, dt);
+      return;
+    }
     // A hidden player immediately cancels the chase. Do not keep an old egg
     // target selected while pursuing, otherwise the rival can continue along
     // the direction where the player disappeared.
@@ -321,10 +386,12 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       deps.world.addChildAt(egg, deps.world.getChildIndex(enemy.container));
     }
     if (enemy.eggs.length > 0 && Math.hypot(enemy.container.x - enemy.homeBase.x, enemy.container.y - enemy.homeBase.y) < 125) {
-      enemy.depositing = true;
-      enemyDepositAnimations.push({ enemy, eggs: [...enemy.eggs], elapsed: 0 });
-      enemy.eggs.length = 0;
+      beginDelivery(enemy);
     }
+    updateEggQueue(enemy, dt);
+  }
+
+  function updateEggQueue(enemy: Enemy, dt: number) {
     for (let i = 0; i < enemy.eggs.length; i += 1) {
       const egg = enemy.eggs[i];
       const leader = i === 0 ? enemy.container : enemy.eggs[i - 1];
@@ -355,7 +422,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
   }
 
   function takeStolenEggs(enemy: Enemy) {
-    if (!RIVAL_SETTINGS.limitStolenEggsByStage) {
+    if (enemy.stage === "king" || !RIVAL_SETTINGS.limitStolenEggsByStage) {
       return deps.eggSystem.takeCarriedEggs(isEnemyCollectibleEgg);
     }
     const room = RIVAL_STAGES[enemy.stage].capacity - enemy.eggs.length;
@@ -367,7 +434,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
   function resolveStealing() {
     let playerRecoveredEgg = false;
     for (const enemy of enemies) {
-      if (enemy.growthElapsed === null && deps.getTime() >= enemy.dazedUntil) {
+      if (enemy.growthElapsed === null && deps.getTime() >= enemy.dazedUntil && !isReturningToBecomeKing(enemy)) {
         const enemyNearPlayer =
           Math.hypot(
             enemy.container.x - deps.getPlayerPosition().x,
@@ -377,7 +444,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
           (egg) =>
             isEnemyCollectibleEgg(egg) &&
             (enemyNearPlayer ||
-              Math.hypot(enemy.container.x - egg.x, enemy.container.y - egg.y) < 54)
+              Math.hypot(enemy.container.x - egg.x, enemy.container.y - egg.y) < RIVAL_SETTINGS.eggRecoveryDistance)
         );
         const stolen = playerQueueEgg ? takeStolenEggs(enemy) : [];
         if (stolen.length > 0) {
@@ -388,10 +455,10 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
         }
       }
       for (let i = enemy.eggs.length - 1; i >= 0; i -= 1) {
-        if (Math.hypot(deps.getPlayerPosition().x - enemy.eggs[i].x, deps.getPlayerPosition().y - enemy.eggs[i].y) < 54) {
+        if (Math.hypot(deps.getPlayerPosition().x - enemy.eggs[i].x, deps.getPlayerPosition().y - enemy.eggs[i].y) < RIVAL_SETTINGS.eggRecoveryDistance) {
           deps.eggSystem.addCarriedEgg(enemy.eggs.splice(i, 1)[0]);
           deps.onPlayerCarriedCountChanged(deps.eggSystem.carriedEggs.length);
-          enemy.dazedUntil = deps.getTime() + 4;
+          enemy.dazedUntil = deps.getTime() + RIVAL_SETTINGS.eggRecoveryDazeDuration;
           playerRecoveredEgg = true;
           break;
         }
@@ -402,7 +469,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
 
   function finishDelivery(enemy: Enemy, deliveredEggs: number) {
     enemy.collected += deliveredEggs;
-    const nextStage = getRivalStage(enemy.stage, deps.getPlayerEvolution(), enemy.collected);
+    const nextStage = getNextStage(enemy);
     if (nextStage === enemy.stage) {
       enemy.depositing = false;
       return;
@@ -411,7 +478,19 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     enemy.container.position.copyFrom(enemy.homeBase.position);
     enemy.growthElapsed = 0;
     applyVisualScale(enemy);
+    if (nextStage === "king") seedKingQueue(enemy);
     deps.onRivalGrowth(enemy.container.position);
+  }
+
+  function seedKingQueue(enemy: Enemy) {
+    const { x, y } = enemy.container.position;
+    const direction = x - PLAYABLE_BOUNDS.left > PLAYABLE_BOUNDS.right - x ? -1 : 1;
+    for (let index = 1; index <= RIVAL_STAGES.king.capacity; index += 1) {
+      const egg = deps.eggSystem.spawnEgg({ x: x + direction * index * FOLLOW_DISTANCE, y }, deps.getPlayerEvolution() - 1);
+      egg.scale.set(deps.getCarriedEggScale() * 0.84);
+      deps.world.addChildAt(egg, deps.world.getChildIndex(enemy.container));
+      enemy.eggs.push(egg);
+    }
   }
 
   function updateGrowth(enemy: Enemy, dt: number) {
@@ -504,8 +583,13 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       enemies[i].homeBase = enemyBases[Math.min(i, enemyBases.length - 1)];
       enemies[i].dazedUntil = 0;
       enemies[i].collected = 0;
-      enemies[i].stage = getRivalStage("hatchling", deps.getPlayerEvolution(), 0);
-      applyVisualScale(enemies[i]);
+      const enemy = enemies[i];
+      enemy.stage = getRivalStage("hatchling", deps.getPlayerEvolution(), 0, i === 0);
+      applyVisualScale(enemy);
+      if (enemy.stage === "king") {
+        enemy.container.position.copyFrom(enemy.homeBase.position);
+        seedKingQueue(enemy);
+      }
     }
   }
 
@@ -514,6 +598,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     enemyBases,
     updateVisibility,
     updateAI,
+    canChase,
     resolveStealing,
     updateDeposits,
     refreshVisualScales,

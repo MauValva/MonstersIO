@@ -64,7 +64,7 @@ import {
   WORLD,
   getStageVisualScale,
 } from "./config/game-config";
-import { RIVAL_SETTINGS } from "./config/rival-stages";
+import { RIVAL_SETTINGS, RIVAL_STAGES } from "./config/rival-stages";
 import {
   createZoneRuntime,
   getAvailableZones,
@@ -2440,7 +2440,7 @@ async function bootstrap() {
       const interest = mineInterest ?? fugitiveTarget;
       if (!interest) return null;
       const nearest = enemies
-        .filter((enemy) => enemy.container.visible && !enemy.depositing)
+        .filter((enemy) => enemy.container.visible && !enemy.depositing && enemy.stage !== "king")
         .sort(
           (a, b) =>
             Math.hypot(
@@ -5739,7 +5739,8 @@ async function bootstrap() {
     // Only the first world opens without rivals; the next ones have no tutorial.
     const isGrassWorld = levelManager.activeId === "grass-world";
     const rivalsActive =
-      RIVALS_START_ACTIVE || !isGrassWorld || progression.stageIndex >= 1;
+      !progression.isPortalCompleted &&
+      (RIVALS_START_ACTIVE || !isGrassWorld || progression.stageIndex >= 1);
     if (
       rivalsActive &&
       !firstEnemySeen &&
@@ -5756,12 +5757,13 @@ async function bootstrap() {
     // The opening chase is a Grass World introduction only. Water World
     // starts with its rivals using the regular free-roaming AI.
     const introChasePending =
-      isGrassWorld && rivalsActive && !redIntroChaseCompleted;
+      isGrassWorld && rivalsActive && !redIntroChaseCompleted &&
+      progression.stageIndex + 1 < RIVAL_STAGES.king.unlockEvolution;
     const introChaseActive =
       introChasePending &&
       !playerHidden &&
       carried >= OPENING_CHASE.minimumCarriedEggs &&
-      time >= enemies[0].dazedUntil;
+      enemySystem.canChase(enemies[0]);
     // The opening chase ends only after the red rival steals an egg, or after
     // the player successfully deposits the queue while being chased.
     if (introChaseActive) redIntroChaseHadEggs = true;
@@ -5779,7 +5781,7 @@ async function bootstrap() {
     const normalChaser =
       rivalsActive && !playerHidden && carried >= minimumEggsToChase
         ? (enemies
-            .filter((enemy) => time >= enemy.dazedUntil && !enemy.depositing)
+            .filter(enemySystem.canChase)
             .sort(
               (a, b) =>
                 distance(a.container.position, player.position) -
@@ -5972,6 +5974,7 @@ async function bootstrap() {
         depositArrivals = [];
         depositing = false;
         if (delivery.portalReady && progression.completePortal()) {
+          enemySystem.clear();
           // Deposit completion, not portal reveal, completes the current world.
           // The transition is queued once and cannot be duplicated by input.
           milestones.reach(`portal:${getActiveLevelDesign().worldId}`);
