@@ -64,15 +64,13 @@ function renderPose(renderer: Renderer, resource: CreatureResource): Texture {
 
 export function createPlayerBeePoses(
   renderer: Renderer,
-  getResource: (evolution: number) => Promise<CreatureResource | undefined> | undefined,
+  getResources: (evolutions: ReadonlySet<number>) => ReadonlyMap<number, Promise<CreatureResource | undefined>>,
   onReady: () => void,
 ) {
   const poses = new Map<number, { texture?: Texture }>();
 
-  function prepare(evolution: number) {
+  function prepare(evolution: number, resource: Promise<CreatureResource | undefined>) {
     if (poses.has(evolution)) return;
-    const resource = getResource(evolution);
-    if (!resource) return;
     const pose: { texture?: Texture } = {};
     poses.set(evolution, pose);
     void resource.then((loaded) => {
@@ -89,15 +87,22 @@ export function createPlayerBeePoses(
     });
   }
 
-  function retain(current: number | undefined) {
+  function retain(current?: number, target?: number) {
+    const retained = new Set<number>();
+    if (current !== undefined) {
+      retained.add(current);
+      if (current < PLAYER_BEE_EVOLUTIONS) retained.add(current + 1);
+      if (target !== undefined) {
+        retained.add(target - 1);
+        retained.add(target);
+      }
+    }
     for (const [evolution, pose] of poses) {
-      if (current !== undefined && (evolution === current || evolution === current + 1)) continue;
+      if (retained.has(evolution)) continue;
       pose.texture?.destroy(true);
       poses.delete(evolution);
     }
-    if (current === undefined) return;
-    prepare(current);
-    if (current < PLAYER_BEE_EVOLUTIONS) prepare(current + 1);
+    for (const [evolution, resource] of getResources(retained)) prepare(evolution, resource);
   }
 
   return { retain, get: (evolution: number) => poses.get(evolution)?.texture };

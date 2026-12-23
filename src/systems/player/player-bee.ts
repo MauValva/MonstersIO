@@ -1,7 +1,7 @@
 import type { Container } from "pixi.js";
 import { PLAYER_BEE_DIRECTORY, PLAYER_BEE_EVOLUTIONS } from "../../assets";
 import {
-  createAnimatedCreature, forgetAnimatedCreatureResource, getAnimatedCreatureResource, loadAnimatedCreature,
+  createAnimatedCreature, forgetAnimatedCreatureResource, loadAnimatedCreature,
 } from "../creatures/animated-creature";
 
 export function createPlayerBee(
@@ -11,6 +11,7 @@ export function createPlayerBee(
   setActive: (active: boolean) => void,
 ) {
   let requestedEvolution: number | undefined;
+  let retainedEvolutions: ReadonlySet<number> = new Set();
   let requestId = 0;
   let active: ReturnType<typeof createAnimatedCreature> | undefined;
   // The heading and turn carry across evolutions, but each evolution starts in idle.
@@ -23,9 +24,14 @@ export function createPlayerBee(
       : undefined;
   }
 
-  function keepsEvolution(current: number | undefined, evolution: number) {
-    return current !== undefined && evolution <= PLAYER_BEE_EVOLUTIONS
-      && (evolution === current || evolution === current + 1);
+  function getResources(evolutions: ReadonlySet<number>) {
+    for (const evolution of retainedEvolutions) {
+      if (!evolutions.has(evolution)) forgetAnimatedCreatureResource(PLAYER_BEE_DIRECTORY, evolution);
+    }
+    retainedEvolutions = evolutions;
+    return new Map([...evolutions].map((evolution) => [
+      evolution, loadAnimatedCreature(PLAYER_BEE_DIRECTORY, evolution),
+    ]));
   }
 
   function clearView() {
@@ -46,31 +52,20 @@ export function createPlayerBee(
   function refresh() {
     const evolution = getEvolution();
     if (evolution === requestedEvolution) return;
-    const previous = requestedEvolution;
     requestedEvolution = evolution;
     requestId += 1;
     clearView();
-    if (previous !== undefined) {
-      for (const cached of [previous, previous + 1]) {
-        if (cached <= PLAYER_BEE_EVOLUTIONS && !keepsEvolution(evolution, cached)) {
-          forgetAnimatedCreatureResource(PLAYER_BEE_DIRECTORY, cached);
-        }
-      }
-    }
     if (evolution !== undefined) {
       void show(evolution, requestId).catch((error: unknown) => {
         console.error(`Failed to create player bee evolution ${evolution}`, error);
       });
-      if (evolution < PLAYER_BEE_EVOLUTIONS) void loadAnimatedCreature(PLAYER_BEE_DIRECTORY, evolution + 1);
     }
   }
 
   return {
     refresh,
     update: (dt: number, dx: number, dy: number) => { active?.update(dt, dx, dy); },
-    getResource: (evolution: number) => keepsEvolution(requestedEvolution, evolution)
-      ? getAnimatedCreatureResource(PLAYER_BEE_DIRECTORY, evolution)
-      : undefined,
+    getResources,
     isVisible: () => active !== undefined,
     getShadow: (drop: number) => active?.getShadow(drop),
   };

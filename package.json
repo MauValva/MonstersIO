@@ -10,6 +10,7 @@
     "test:rival-art": "node scripts/verify-rival-art.mjs",
     "test:rival-cast": "node scripts/verify-rival-cast.mjs",
     "test:architecture": "node scripts/architecture-checks.mjs",
+    "test:evolution-jump": "node scripts/verify-evolution-jump.mjs",
     "test:egg-transition": "node scripts/verify-egg-transition.mjs",
     "test:free-place": "node scripts/verify-free-place.mjs",
     "test:rival-stages": "node scripts/verify-rival-stages.mjs",
