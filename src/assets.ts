@@ -63,8 +63,8 @@ const sceneryAssets = <Name extends string>(folder: string, names: readonly Name
     names.map((name) => [name, `./assets/Arts/Environment/${folder}/${name}.webp`]),
   ) as Record<Name, string>;
 
-/** Rendered by scripts/render-world-art.mjs; loaded only when its world is played. */
-export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
+// Common layers rendered by scripts/render-world-art.mjs.
+const SCENERY_NAMES = [
   'chao',
   'fora',
   'borda-1',
@@ -76,6 +76,10 @@ export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
   'detalhe-1',
   'detalhe-2',
   'detalhe-3',
+] as const;
+
+export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
+  ...SCENERY_NAMES,
   'enfeite-cogumelos',
   'enfeite-cogumelos-sombra',
   'enfeite-pedra',
@@ -88,8 +92,25 @@ export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
   'enfeite-tronco-sombra',
 ]);
 
-/** Rendered by scripts/render-world-art.mjs; loaded only when its world is played. */
-export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', [
+export const WATER_WORLD_SCENERY_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWorld/v3', [
+  ...SCENERY_NAMES,
+  'enfeite-ancora',
+  'enfeite-ancora-sombra',
+  'enfeite-bau',
+  'enfeite-bau-sombra',
+  'enfeite-coral',
+  'enfeite-coral-sombra',
+  'enfeite-cracas',
+  'enfeite-cracas-sombra',
+  'enfeite-estrela',
+  'enfeite-estrela-sombra',
+  'ninho',
+  'ninho-sombra',
+  'portal',
+  'portal-sombra',
+]);
+
+const WORLD_OBJECT_NAMES = [
   'base-melhorias',
   'base-melhorias-sombra',
   'mina-aviso',
@@ -108,4 +129,7 @@ export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', 
   'placa-base',
   'placa-cadeado',
   'placa-sombra',
-]);
+] as const;
+
+export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', WORLD_OBJECT_NAMES);
+export const WATER_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWorld/v3/objetos', WORLD_OBJECT_NAMES);
