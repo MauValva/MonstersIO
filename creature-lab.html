@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Laboratório de bichos</title>
+  <style>
+    body { margin: 0; color: #211d2b; background: #7ab242; font: 16px system-ui, sans-serif; }
+    #controls { display: flex; gap: 1rem; flex-wrap: wrap; padding: 0.75rem; background: #f1ece1; }
+    #controls[hidden] { display: none; }
+    #stage canvas { display: block; }
+    #error { margin: 1rem; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <form id="controls" hidden>
+    <label>Velocidade <input id="speed" type="range" min="0" max="240" value="0"> <output id="speed-value">0</output> px/s</label>
+    <label>Turn <input id="turn" type="range" min="-1" max="1" step="0.01" value="0"> <output id="turn-value">0</output></label>
+    <label>Zoom <select id="zoom"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+    <label><input id="circle" type="checkbox"> Andar em círculo</label>
+  </form>
+  <p id="error" hidden></p>
+  <main id="stage"></main>
+  <script type="module" src="/src/dev/creature-lab.ts"></script>
+</body>
+</html>
+

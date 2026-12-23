@@ -13,8 +13,6 @@ export type WorldEvolutionConfig = {
   stages: readonly EvolutionStage[];
   /** Local delivered-egg requirement that activates the world portal. */
   portalEggRequirement: number | null;
-  /** Existing visual scale used by the portal preview, when available. */
-  portalScale: number;
 };
 
 const grassStages = Object.freeze(STAGES.slice(0, 10));
@@ -45,7 +43,6 @@ export const WORLD_EVOLUTION_CONFIGS: Readonly<
     stages: grassStages,
     // Existing Grass -> portal threshold: global 230, local Grass progress 230.
     portalEggRequirement: 230,
-    portalScale: STAGES[10].scale,
   },
   "water-world": {
     worldId: "water-world",
@@ -53,7 +50,6 @@ export const WORLD_EVOLUTION_CONFIGS: Readonly<
     // Water World completes at 230 local delivered eggs. Evolution 10 is
     // reached earlier at 194 and remains the final local form.
     portalEggRequirement: 230,
-    portalScale: waterStages[waterStages.length - 1].scale,
   },
 };
 

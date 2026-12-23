@@ -6,7 +6,6 @@ const shared = (id: string, path: string) => ({ id, path, scope: "SHARED" as con
 export const SHARED_ASSET_MANIFEST: SceneAssetManifest = {
   sceneId: "shared",
   assets: [
-    shared("worldAtlasTexture", GAME_ASSETS.worldAtlas),
     shared("upgradeUiTexture", GAME_ASSETS.upgradeUi),
     shared("upgradeBaseTexture", GAME_ASSETS.upgradeBase),
     shared("eggTexture", GAME_ASSETS.eggs),

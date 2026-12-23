@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import vm from "node:vm";
 import ts from "typescript";
 import * as PIXI from "pixi.js";
+
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return nextResolve(/^\.\.?\//.test(specifier) && !specifier.endsWith(".ts")
+      ? specifier + ".ts" : specifier, context);
+  },
+});
+const { createDroppedEggState } = await import("../src/systems/eggs/dropped-eggs.ts");
+hooks.deregister();
 
 const source = readFileSync("src/systems/eggs/egg-system.ts", "utf8")
   .replace(/^import[^;]+;\r?\n/gm, "")
@@ -12,6 +22,7 @@ const source = readFileSync("src/systems/eggs/egg-system.ts", "utf8")
 
 const context = vm.createContext({
   ...PIXI,
+  createDroppedEggState,
   BUSH_STACK_CONFIG: {
     maxColumns: 8,
     jitterX: 3,

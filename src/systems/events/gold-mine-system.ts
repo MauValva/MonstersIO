@@ -1,6 +1,8 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { GOLD_MINE_CONFIG } from "../../config/game-config";
 import type { Point } from "../../game/types";
+import type { WorldObjectArt } from "../../world/world-objects";
+import { IMAGE_SCALE } from "../../world/world-scenery";
 
 export type GoldMineState =
   | "LOCKED"
@@ -45,7 +47,6 @@ export type GoldMineSnapshot = {
 
 type GoldMineDeps = {
   layer: Container;
-  texture: Texture;
   onPayout: (payout: GoldMinePayout) => void;
   onMetric?: (metric: string, details?: Record<string, unknown>) => void;
 };
@@ -66,21 +67,28 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
   visual.label = "gold-mine";
 
   const glow = new Graphics();
-  const rock = new Graphics();
-  const goldCore = new Graphics();
-  const mineArt = new Sprite(deps.texture);
+  const mineArt = new Sprite(Texture.EMPTY);
   const burstFlash = new Graphics();
   const burstRing = new Graphics();
   const burstParticles: BurstParticle[] = [];
   let burstElapsed = 0;
   let burstActive = false;
   mineArt.anchor.set(0.5);
-  mineArt.width = 215;
-  mineArt.height = 107.5;
-  mineArt.position.set(0, 8);
-  visual.addChild(glow, rock, goldCore, mineArt);
-  rock.visible = false;
-  goldCore.visible = false;
+  const goldArt = new Sprite(Texture.EMPTY);
+  goldArt.anchor.set(0.5);
+  /** Cancels the container scale, so the drawn art keeps its size in the world. */
+  const drawnArtScale = 1 / (IMAGE_SCALE * GOLD_MINE_VISUAL_SCALE);
+  mineArt.scale.set(drawnArtScale);
+  goldArt.scale.set(drawnArtScale);
+  visual.addChild(glow, mineArt, goldArt);
+
+  function setArt(art: WorldObjectArt | null) {
+    mineArt.texture = art?.mineBase ?? Texture.EMPTY;
+    goldArt.texture = art?.mineGold ?? Texture.EMPTY;
+    glow.visible = art !== null;
+  }
+
+  setArt(null);
   deps.layer.addChild(visual);
   deps.layer.addChild(burstFlash, burstRing);
   burstFlash.visible = false;
@@ -246,7 +254,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
     }
   }
 
-  function updateVisual(time: number, playerInside: boolean) {
+  function updateVisual(time: number) {
     const wave = GOLD_MINE_CONFIG.waves[Math.min(waveIndex, GOLD_MINE_CONFIG.waves.length - 1)];
     const nextProgress =
       state === "EXTRACTING" && wave
@@ -262,10 +270,12 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
       state === "DESPAWNING"
         ? Math.min(1, despawnElapsed / GOLD_MINE_CONFIG.despawnDuration)
         : 0;
+    // Only the gold pulses: the stone rim stays still.
+    goldArt.scale.set(drawnArtScale * pulse);
     visual.scale.set(
       state === "DESPAWNING"
-        ? GOLD_MINE_VISUAL_SCALE * pulse * (1 - despawnProgress * 0.88)
-        : GOLD_MINE_VISUAL_SCALE * pulse,
+        ? GOLD_MINE_VISUAL_SCALE * (1 - despawnProgress * 0.88)
+        : GOLD_MINE_VISUAL_SCALE,
     );
     visual.alpha =
       state === "RECHARGING"
@@ -278,33 +288,19 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
       .fill({ color: 0xffc83d, alpha: 0.07 + heat * 0.14 })
       .circle(0, 0, GOLD_MINE_CONFIG.visual.heatRadius * (0.78 + heat * 0.22))
       .stroke({ color: 0xffe38a, alpha: 0.12 + heat * 0.24, width: 4 });
-    rock.clear()
-      .ellipse(-38, 20, 54, 30)
-      .fill({ color: state === "EXHAUSTED" ? 0x4c4b4a : 0x5e5146, alpha: 0.98 })
-      .ellipse(35, 18, 48, 28)
-      .fill({ color: state === "EXHAUSTED" ? 0x3d3d3d : 0x705d4b, alpha: 0.98 })
-      .ellipse(0, -4, 49, 34)
-      .fill({ color: state === "EXHAUSTED" ? 0x555555 : 0x80664e, alpha: 1 });
-    goldCore.clear()
-      .circle(0, -12, 18 + heat * 8)
-      .fill({ color: 0xffc52f, alpha: 0.32 + heat * 0.5 })
-      .circle(-14, -18, 7)
-      .fill({ color: 0xffffd0, alpha: 0.45 + heat * 0.4 })
-      .circle(16, -4, 5)
-      .fill({ color: 0xffec73, alpha: 0.45 + heat * 0.4 });
   }
 
   function update(dt: number, time: number, playerPosition: Point) {
     updateFinalBurst(dt);
     if (state === "LOCKED") {
-      updateVisual(time, false);
+      updateVisual(time);
       visual.visible = false;
       return;
     }
     if (state === "DESPAWNING") {
       despawnElapsed += dt;
       if (despawnElapsed >= GOLD_MINE_CONFIG.despawnDuration) finishDespawn();
-      updateVisual(time, false);
+      updateVisual(time);
       return;
     }
     if (state === "RECHARGING" || state === "EXHAUSTED") {
@@ -317,7 +313,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
         if (state === "EXHAUSTED") setState("RECHARGING");
         emit("GoldMineCooldownReady");
       }
-      updateVisual(time, false);
+      updateVisual(time);
       return;
     }
 
@@ -339,7 +335,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
       if (wave && waveElapsed >= wave.at) payout();
     }
     lastPlayerInside = playerInside;
-    updateVisual(time, playerInside);
+    updateVisual(time);
   }
 
   function getInterestTarget(): GoldMineInterest | null {
@@ -451,6 +447,8 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
 
   return {
     visual,
+    shadowSprite: mineArt,
+    setArt,
     update,
     getInterestTarget,
     getSnapshot,

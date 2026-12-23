@@ -2,14 +2,16 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import {
   GAME_ASSETS,
+  GUARD_CRAB_ASSETS,
+  PLAYER_BEE_ASSETS,
+  RIVAL_ART_ASSETS,
+  GRASS_WORLD_OBJECT_ASSETS,
   GRASS_WORLD_PLAYER_NEST_ASSET,
+  GRASS_WORLD_PORTAL_ASSET,
   GRASS_WORLD_SCENE_ASSETS,
-  LAVA_WORLD_PLAQUE_ASSET,
-  LAVA_WORLD_PORTAL_ASSET,
-  WATER_WORLD_HIDEOUT_ASSET,
-  WATER_WORLD_EVOLUTION_ASSETS,
-  WATER_WORLD_RIVAL_ASSETS,
+  GRASS_WORLD_SCENERY_ASSETS,
 } from './src/assets';
+import { WATER_SCENERY_MANIFEST, WATER_WORLD_ASSET_MANIFEST } from './src/levels/water/water-assets';
 
 export default defineConfig({
   plugins: [{
@@ -19,13 +21,16 @@ export default defineConfig({
     generateBundle() {
       for (const path of [
         ...Object.values(GAME_ASSETS),
+        ...GUARD_CRAB_ASSETS,
+        ...PLAYER_BEE_ASSETS,
+        ...RIVAL_ART_ASSETS,
         GRASS_WORLD_PLAYER_NEST_ASSET,
+        GRASS_WORLD_PORTAL_ASSET,
         ...Object.values(GRASS_WORLD_SCENE_ASSETS),
-        ...WATER_WORLD_EVOLUTION_ASSETS,
-        ...Object.values(WATER_WORLD_RIVAL_ASSETS),
-        WATER_WORLD_HIDEOUT_ASSET,
-        LAVA_WORLD_PLAQUE_ASSET,
-        LAVA_WORLD_PORTAL_ASSET,
+        ...Object.values(GRASS_WORLD_SCENERY_ASSETS),
+        ...Object.values(GRASS_WORLD_OBJECT_ASSETS),
+        ...WATER_WORLD_ASSET_MANIFEST.assets.map(({ path }) => path),
+        ...WATER_SCENERY_MANIFEST.assets.map(({ path }) => path),
       ]) {
         this.emitFile({
           type: 'asset',
