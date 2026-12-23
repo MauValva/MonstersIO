@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import {
   GAME_ASSETS,
+  GRASS_WORLD_OBJECT_ASSETS,
   GRASS_WORLD_PLAYER_NEST_ASSET,
   GRASS_WORLD_PORTAL_ASSET,
   GRASS_WORLD_SCENE_ASSETS,
@@ -25,6 +26,7 @@ export default defineConfig({
         GRASS_WORLD_PORTAL_ASSET,
         ...Object.values(GRASS_WORLD_SCENE_ASSETS),
         ...Object.values(GRASS_WORLD_SCENERY_ASSETS),
+        ...Object.values(GRASS_WORLD_OBJECT_ASSETS),
         ...WATER_WORLD_EVOLUTION_ASSETS,
         ...Object.values(WATER_WORLD_RIVAL_ASSETS),
         WATER_WORLD_HIDEOUT_ASSET,

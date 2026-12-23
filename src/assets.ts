@@ -89,3 +89,25 @@ export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', [
   'enfeite-tronco',
   'enfeite-tronco-sombra',
 ]);
+
+/** Rendered by scripts/render-world-art.mjs; not yet loaded by the game. */
+export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', [
+  'base-melhorias',
+  'base-melhorias-sombra',
+  'mina-aviso',
+  'mina-aviso-sombra',
+  'mina-base',
+  'mina-ouro',
+  'mina-sombra',
+  'ninho-inimigo-1',
+  'ninho-inimigo-1-sombra',
+  'ninho-inimigo-2',
+  'ninho-inimigo-2-sombra',
+  'pedra-grande',
+  'pedra-grande-sombra',
+  'pedra-media',
+  'pedra-media-sombra',
+  'placa-base',
+  'placa-cadeado',
+  'placa-sombra',
+]);

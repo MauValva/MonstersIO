@@ -16,10 +16,16 @@ const PIECE_SCALE = 1.5;
 const SHADOW_SCALE = 1;
 const TILES = new Set(["chao", "fora"]);
 const REQUIRED = ["chao", "fora", "borda-1", "borda-2", "canto", "esconderijo", "ninho", "portal"];
+const OBJECTS_FOLDER = "objetos";
+const REQUIRED_OBJECTS = ["mina", "mina-aviso", "base-melhorias", "pedra-grande", "pedra-media"];
 // Pieces that stand on the ground and cast a shadow.
 const CASTS_SHADOW = /^(esconderijo|ninho|portal|enfeite-.+)$/;
-// Pieces split in two, so actors can pass between the parts.
-const SPLIT_LAYERS = { esconderijo: ["base", "copa"] };
+// Groups to hide for each output layer.
+const SPLIT_LAYERS = {
+  esconderijo: { base: ["copa"], copa: ["base"] },
+  mina: { base: ["ouro"], ouro: ["fundo", "borda"] },
+  placa: { base: ["cadeado"], cadeado: ["travessas", "tabua", "contador", "simbolo", "folhas"] },
+};
 
 const [sourceArgument, world] = process.argv.slice(2);
 if (!sourceArgument || !Object.hasOwn(WORLD_FOLDERS, world ?? "")) {
@@ -58,11 +64,11 @@ function render(svg, name, scale) {
   return sharp(Buffer.from(sized)).ensureAlpha();
 }
 
-async function save(image, fileName) {
-  const file = path.join(output, `${fileName}.webp`);
+async function save(image, folder, fileName) {
+  const file = path.join(output, folder, `${fileName}.webp`);
   const { width, height } = await image.webp(WEBP).toFile(file);
   const { size } = await stat(file);
-  console.log(`${fileName}.webp ${width}x${height} ${(size / 1024).toFixed(1)} KB`);
+  console.log(`${path.join(folder, fileName)}.webp ${width}x${height} ${(size / 1024).toFixed(1)} KB`);
   return size;
 }
 
@@ -72,32 +78,52 @@ async function silhouette(svg, name) {
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } });
 }
 
-const names = (await readdir(source))
-  .filter((file) => file.endsWith(".svg"))
-  .map((file) => path.basename(file, ".svg"));
-const missing = REQUIRED.filter((name) => !names.includes(name));
-if (missing.length > 0) throw new Error(`Missing in ${source}: ${missing.join(", ")}`);
-
-await mkdir(output, { recursive: true });
-await mkdir(archive, { recursive: true });
-let total = 0;
-for (const name of names) {
-  const file = path.join(source, `${name}.svg`);
-  const archived = path.join(archive, `${name}.svg`);
+async function renderPiece(folder, name) {
+  const file = path.join(source, folder, `${name}.svg`);
+  const archived = path.join(archive, folder, `${name}.svg`);
   if (file !== archived) await copyFile(file, archived);
   const svg = inlineVariables(await readFile(file, "utf8"), name);
   const scale = TILES.has(name) ? TILE_SCALE : PIECE_SCALE;
   const layers = SPLIT_LAYERS[name];
+  let size = 0;
   if (layers) {
-    for (const layer of layers) {
-      const visible = layers
-        .filter((other) => other !== layer)
-        .reduce((result, other) => hideGroup(result, other, name), svg);
-      total += await save(render(visible, name, scale), `${name}-${layer}`);
+    for (const [layer, hiddenGroups] of Object.entries(layers)) {
+      const visible = hiddenGroups.reduce((result, group) => hideGroup(result, group, name), svg);
+      size += await save(render(visible, name, scale), folder, `${name}-${layer}`);
     }
   } else {
-    total += await save(render(svg, name, scale), name);
+    size += await save(render(svg, name, scale), folder, name);
   }
-  if (CASTS_SHADOW.test(name)) total += await save(await silhouette(svg, name), `${name}-sombra`);
+  if (folder === OBJECTS_FOLDER || CASTS_SHADOW.test(name)) {
+    size += await save(await silhouette(svg, name), folder, `${name}-sombra`);
+  }
+  return size;
 }
+
+function requiredSvgNames(entries, required, folder) {
+  const names = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".svg"))
+    .map((entry) => path.basename(entry.name, ".svg"));
+  const missing = required.filter((name) => !names.includes(name));
+  if (missing.length > 0) throw new Error(`Missing in ${path.join(source, folder)}: ${missing.join(", ")}`);
+  return names;
+}
+
+async function renderFolder(folder, names) {
+  await mkdir(path.join(output, folder), { recursive: true });
+  await mkdir(path.join(archive, folder), { recursive: true });
+  let size = 0;
+  for (const name of names) size += await renderPiece(folder, name);
+  return size;
+}
+
+const entries = await readdir(source, { withFileTypes: true });
+const sceneryNames = requiredSvgNames(entries, REQUIRED, "");
+const hasObjects = entries.some((entry) => entry.name === OBJECTS_FOLDER && entry.isDirectory());
+const objectNames = hasObjects
+  ? requiredSvgNames(await readdir(path.join(source, OBJECTS_FOLDER), { withFileTypes: true }), REQUIRED_OBJECTS, OBJECTS_FOLDER)
+  : [];
+
+let total = await renderFolder("", sceneryNames);
+if (hasObjects) total += await renderFolder(OBJECTS_FOLDER, objectNames);
 console.log(`Total: ${(total / 1024).toFixed(0)} KB in ${output}`);
