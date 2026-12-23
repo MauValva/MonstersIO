@@ -1,3 +1,4 @@
+import { BASE_PLAYER_SPEED } from "../config/game-config";
 import type { LevelId } from "../levels/level-types";
 import type { ProgressionState } from "../systems/progression/progression-system";
 
@@ -21,6 +22,8 @@ export type GameSaveState = {
   activeWorld: LevelId;
   completedWorlds: LevelId[];
   worlds: Partial<Record<LevelId, WorldSaveState>>;
+  /** Missing in saves made before the milestones existed. */
+  milestones?: string[];
 };
 
 function isLevelId(value: unknown): value is LevelId {
@@ -45,6 +48,9 @@ export function loadGameSave(): GameSaveState | null {
       activeWorld: parsed.activeWorld,
       completedWorlds,
       worlds: parsed.worlds ?? {},
+      milestones: Array.isArray(parsed.milestones)
+        ? parsed.milestones.filter((id) => typeof id === "string")
+        : undefined,
     };
   } catch {
     return null;
@@ -81,7 +87,7 @@ export function normalizeWorldSave(value: unknown): WorldSaveState | null {
     currency: Math.max(0, Math.floor(finite(candidate.currency))),
     upgradePoints: Math.max(0, Math.floor(finite(candidate.upgradePoints))),
     upgrades: {
-      speed: Math.max(280, finite(upgrades.speed, 280)),
+      speed: Math.max(BASE_PLAYER_SPEED, finite(upgrades.speed, BASE_PLAYER_SPEED)),
       pickupRadius: Math.max(92, finite(upgrades.pickupRadius, 92)),
     },
   };

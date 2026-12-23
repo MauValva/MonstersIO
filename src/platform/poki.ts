@@ -8,6 +8,7 @@ type PokiSdk = {
   gameplayStart?: () => void;
   gameplayStop?: () => void;
   commercialBreak?: () => Promise<unknown>;
+  measure?: (category: string, what: string, action: string) => void;
 };
 
 declare global {
@@ -41,6 +42,9 @@ export const poki = {
   },
   gameplayStop() {
     window.PokiSDK?.gameplayStop?.();
+  },
+  measure(category: string, what: string, action: string) {
+    window.PokiSDK?.measure?.(category, what, action);
   },
   async commercialBreak() {
     try {

@@ -3,6 +3,7 @@ import { BUSH_STACK_CONFIG, EGG_SPAWN_CONFIG, PLAYABLE_BOUNDS, getStageVisualSca
 import type { EggSpawnZone } from "../../config/game-config";
 import type { Point } from "../../game/types";
 import type { Bush } from "../../world/world-scene";
+import { createDroppedEggState } from "./dropped-eggs";
 
 type EggMotion = { phase: number; spawnElapsed: number; spawnDuration: number };
 type EggHideAnimation = {
@@ -15,7 +16,7 @@ type EggHideAnimation = {
 type BushLayoutState = "TRAIL" | "COMPACTING" | "COMPACT" | "RELEASING";
 
 export type EggType = "NORMAL" | "COIN";
-export type EggSource = "WORLD" | "CLUSTER" | "FUGITIVE" | "FUGITIVE_JACKPOT" | "GOLD_MINE";
+export type EggSource = "WORLD" | "CLUSTER" | "FUGITIVE" | "FUGITIVE_JACKPOT" | "GOLD_MINE" | "GUARD_POST";
 export type EggData = {
   type: EggType;
   coinValue: number;
@@ -37,6 +38,8 @@ export type EggSystemDependencies = {
   getSpawnZones?: () => readonly EggSpawnZone[];
   getActiveTarget?: () => number;
   getWaterWorldActive?: () => boolean;
+  onCarriedEggsDropped?: (remaining: number) => void;
+  setDropProtectionAlpha?: (alpha: number) => void;
 };
 
 export function createEggSystem(deps: EggSystemDependencies) {
@@ -45,6 +48,7 @@ export function createEggSystem(deps: EggSystemDependencies) {
   const eggMotion = new Map<Container, EggMotion>();
   const eggData = new Map<Container, EggData>();
   const carriedEggs: Container[] = [];
+  const droppedEggs = createDroppedEggState(deps.setDropProtectionAlpha);
   const eggHideAnimations: EggHideAnimation[] = [];
   const eggsInHideAnimation = new Set<Container>();
   const bushCompactTargets = new Map<Container, Point>();
@@ -123,18 +127,23 @@ export function createEggSystem(deps: EggSystemDependencies) {
     return egg;
   }
 
+  function clearEggBushLayout(egg: Container) {
+    bushCompactTargets.delete(egg);
+    eggsInHideAnimation.delete(egg);
+    for (let i = eggHideAnimations.length - 1; i >= 0; i -= 1) {
+      if (eggHideAnimations[i].egg === egg) eggHideAnimations.splice(i, 1);
+    }
+  }
+
   function releaseEgg(egg: Container) {
+    droppedEggs.forget(egg);
     egg.removeFromParent();
     egg.visible = false;
     const index = eggs.indexOf(egg);
     if (index !== -1) eggs.splice(index, 1);
     eggMotion.delete(egg);
     eggData.delete(egg);
-    bushCompactTargets.delete(egg);
-    eggsInHideAnimation.delete(egg);
-    for (let i = eggHideAnimations.length - 1; i >= 0; i -= 1) {
-      if (eggHideAnimations[i].egg === egg) eggHideAnimations.splice(i, 1);
-    }
+    clearEggBushLayout(egg);
     if (!egg.destroyed && eggPool.length < EGG_SPAWN_CONFIG.activeTarget) {
       eggPool.push(egg);
     } else if (!egg.destroyed) {
@@ -142,13 +151,26 @@ export function createEggSystem(deps: EggSystemDependencies) {
     }
   }
 
+  function isLayerEgg(egg: Container) {
+    return egg.visible && egg.parent === deps.eggLayer && !droppedEggs.isDroppedEgg(egg);
+  }
+
+  function isActiveWorldEgg(egg: Container) {
+    // Guard post eggs belong to the guard, not to the map egg goal.
+    return isLayerEgg(egg) && eggData.get(egg)?.source !== "GUARD_POST";
+  }
+
+  function canPlayerCollectEgg(egg: Container) {
+    return egg.visible && egg.parent === deps.eggLayer && !droppedEggs.isAirborne(egg);
+  }
+
   function getActiveWorldEggs() {
-    return eggs.filter((egg) => egg.visible && egg.parent === deps.eggLayer);
+    return eggs.filter(isActiveWorldEgg);
   }
 
   function countActiveWorldEggs() {
     let count = 0;
-    for (const egg of eggs) if (egg.visible && egg.parent === deps.eggLayer) count += 1;
+    for (const egg of eggs) if (isActiveWorldEgg(egg)) count += 1;
     return count;
   }
 
@@ -191,6 +213,7 @@ export function createEggSystem(deps: EggSystemDependencies) {
   }
 
   function addCarriedEgg(egg: Container) {
+    droppedEggs.forget(egg);
     carriedEggs.push(egg);
   }
 
@@ -217,7 +240,23 @@ export function createEggSystem(deps: EggSystemDependencies) {
     return takeCarriedEggs();
   }
 
+  function dropCarriedEggs(quantity: number, origin: Point) {
+    const landings = droppedEggs.planDrop(quantity, carriedEggs.length, origin);
+    if (landings.length === 0) return 0;
+    const tail = new Set(carriedEggs.slice(-landings.length));
+    const falling = takeCarriedEggs((egg) => tail.has(egg));
+    falling.forEach((egg, index) => {
+      clearEggBushLayout(egg);
+      setEggWorldSpriteScale(egg);
+      deps.eggLayer.addChild(egg);
+      droppedEggs.startDrop(egg, origin, landings[index]);
+    });
+    deps.onCarriedEggsDropped?.(carriedEggs.length);
+    return falling.length;
+  }
+
   function clear() {
+    droppedEggs.clearProtection();
     const ownedEggs = [...new Set([...eggs, ...carriedEggs])];
     carriedEggs.length = 0;
     for (const egg of ownedEggs) releaseEgg(egg);
@@ -237,8 +276,9 @@ export function createEggSystem(deps: EggSystemDependencies) {
   }
 
   function updateWorldEggMotion(dt: number, time: number) {
+    droppedEggs.update(dt, releaseEgg);
     for (const egg of eggs) {
-      if (!egg.visible || egg.parent !== deps.eggLayer) continue;
+      if (!isLayerEgg(egg)) continue;
       const motion = eggMotion.get(egg);
       const sprite = egg.children[0];
       if (!motion || !(sprite instanceof Sprite)) continue;
@@ -391,6 +431,10 @@ export function createEggSystem(deps: EggSystemDependencies) {
     addCarriedEgg,
     takeCarriedEggs,
     takeAllCarriedEggs,
+    dropCarriedEggs,
+    canPlayerCollectEgg,
+    isDroppedEgg: droppedEggs.isDroppedEgg,
+    isPlayerProtected: droppedEggs.isPlayerProtected,
     clear,
     updateWorldEggMotion,
     startBushHideAnimation,

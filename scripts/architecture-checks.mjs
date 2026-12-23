@@ -20,6 +20,8 @@ const { CampaignManager } = loadTypeScriptModule("src/campaign/campaign-manager.
 const progression = loadTypeScriptModule("src/systems/progression/progression-system.ts");
 const runtime = loadTypeScriptModule("src/levels/scene-runtime.ts");
 const manager = loadTypeScriptModule("src/levels/level-manager.ts");
+const guide = loadTypeScriptModule("src/systems/guidance/guide-target.ts");
+const milestones = loadTypeScriptModule("src/game/milestones.ts");
 
 function assert(condition, message) {
   if (!condition) throw new Error(`Architecture check failed: ${message}`);
@@ -150,5 +152,35 @@ assert(
   scattered.every(({ x, y }) => Math.hypot(x - 2000, y - 2000) >= 700),
   "scatter keeps clearings empty",
 );
+
+const guideOrder = ["BUSH", "ENEMY", "NEST", "UPGRADE", "FUGITIVE", "GOLD_MINE", "EGG"];
+const guideCandidates = Object.fromEntries(guideOrder.map((type, x) => [type, { x, y: 0 }]));
+for (const [x, type] of guideOrder.entries()) {
+  const target = guide.chooseGuideTarget(guideCandidates);
+  assert(target.type === type && target.position.x === x, `guide points at ${type} once nothing more urgent is left`);
+  guideCandidates[type] = null;
+}
+assert(guide.chooseGuideTarget(guideCandidates) === null, "guide stays off without any target");
+
+const measured = [];
+const recordMeasure = (...event) => measured.push(event.join(" "));
+const tracker = milestones.createMilestoneTracker([], recordMeasure);
+tracker.reach("tutorial:first-egg");
+tracker.reach("tutorial:first-egg");
+tracker.reach("evolution:grass-world-2");
+assert(
+  measured.join() === "tutorial first-egg complete,evolution grass-world-2 complete",
+  "each milestone is measured once",
+);
+milestones.createMilestoneTracker(tracker.reached, recordMeasure).reach("tutorial:first-egg");
+assert(measured.length === 2, "a reload does not measure a reached milestone again");
+const oldSave = {
+  delivered: 20, stageIndex: 2, carried: 0, playerCollected: 20,
+  upgrades: { speed: 280, pickupRadius: 92 },
+};
+const inferred = milestones.inferMilestones("grass-world", oldSave, []);
+assert(inferred.includes("evolution:grass-world-3"), "an old save counts its evolutions as reached");
+assert(!inferred.includes("evolution:grass-world-4"), "an old save leaves later evolutions open");
+assert(!inferred.includes("tutorial:first-purchase"), "an old save without upgrades leaves the purchase open");
 
 console.log("Architecture checks passed");

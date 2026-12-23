@@ -20,6 +20,8 @@ export const DIRECTIONAL_ARROW_TRAIL = {
   FADE_OUT: 0.14,
   POSITION_SMOOTHING: 18,
   ROTATION_SMOOTHING: 20,
+  // Smaller steps are a moving target, not a new one, and must not fade again.
+  RETARGET_DISTANCE: 40,
 } as const;
 
 const ARROW_COUNTS = [
@@ -73,16 +75,18 @@ export class DirectionalArrowTrail {
       return;
     }
 
-    if (
-      target.x !== this.lastTargetX ||
-      target.y !== this.lastTargetY ||
-      state.type !== this.lastTargetType
-    ) {
-      this.visualAlpha = Math.min(this.visualAlpha, 0.12);
-      this.lastTargetX = target.x;
-      this.lastTargetY = target.y;
-      this.lastTargetType = state.type;
-    }
+    const targetStep = Math.hypot(
+      target.x - this.lastTargetX,
+      target.y - this.lastTargetY,
+    );
+    // The first target is compared with NaN, so it also counts as new.
+    const sameTarget =
+      state.type === this.lastTargetType &&
+      targetStep <= DIRECTIONAL_ARROW_TRAIL.RETARGET_DISTANCE;
+    if (!sameTarget) this.visualAlpha = Math.min(this.visualAlpha, 0.12);
+    this.lastTargetX = target.x;
+    this.lastTargetY = target.y;
+    this.lastTargetType = state.type;
     this.visualAlpha = Math.min(
       1,
       this.visualAlpha + dt / DIRECTIONAL_ARROW_TRAIL.FADE_IN,

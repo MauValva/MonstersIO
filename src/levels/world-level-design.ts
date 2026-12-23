@@ -45,6 +45,8 @@ export type WorldLevelDesignConfig = {
     allowedRegions: readonly LogicalRegion[];
     initialSpawnRegions?: readonly LogicalRegion[];
     firstSpawnLocalEvolution: number;
+    /** Seconds the first fugitive waits; the first upgrade purchase ends the wait. */
+    firstSpawnDelay?: number;
     preferUpwardEscape: boolean;
     enemyContestMaximumDistance: number;
   };

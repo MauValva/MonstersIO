@@ -1,0 +1,32 @@
+export const GUARD = {
+  unlockEvolution: 4,
+  secondGuardWorld: "grass-world",
+  secondGuardEvolution: 6,
+  maxCount: 2,
+  patrolSpeed: 78,
+  chaseSpeed: 200,
+  perceptionRadius: 260,
+  warnDuration: 0.5,
+  chaseRadius: 350,
+  patrolRadius: 190,
+  postEggCount: 6,
+  postEggRingRadius: 96,
+  postEggRespawnTime: 8,
+  postEggRespawnMinPlayerDistance: 600,
+  touchDistance: 76,
+  touchEggs: 2,
+  closeDuration: 0.3,
+  postPlacementAttempts: 32,
+  spawnRetryInterval: 4,
+  // Extra gap beyond chaseRadius from the playable bounds, where water starts.
+  waterClearance: 150,
+  clearances: {
+    // Added to chaseRadius, so the whole chase stays clear of each place.
+    playerNest: 600,
+    rivalNest: 260,
+    mine: 260,
+    hideout: 260,
+    otherPost: 260,
+  },
+  artSize: 140,
+} as const;

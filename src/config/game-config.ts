@@ -2,8 +2,21 @@ import type { Point } from "../game/types";
 
 export const WORLD = { width: 6200, height: 8400, top: -4200, bottom: 4200 };
 export const CAMERA_ZOOM = 0.64;
-export const RIVALS_START_ACTIVE = true;
 export const GRASS_PLAYER_BEE_ENABLED = true;
+export const RIVALS_START_ACTIVE = false;
+export const BASE_PLAYER_SPEED = 280;
+export const OPENING_CHASE = {
+  // Slower than the player, so running away always works.
+  speed: 240,
+  minimumCarriedEggs: 3,
+} as const;
+export const GUIDANCE_CONFIG = {
+  // Seconds without collecting, delivering or buying before the guide returns.
+  idleDelay: 6,
+  // A chasing rival closer than this, with this many eggs at stake, is a danger.
+  threatDistance: 1200,
+  minimumEggsAtRisk: 3,
+} as const;
 export const PLAYER_SCREEN_GAP = {
   left: 150,
   right: 150,
@@ -184,10 +197,11 @@ export const SESSION_PACING_CONFIG = {
 } as const;
 
 export const INITIAL_EGG_POSITIONS: Point[] = [
-  { x: 3050, y: 3180 },
-  { x: 2700, y: 3100 },
-  { x: 3350, y: 3000 },
-  { x: 2500, y: 2850 },
+  // The first four form an arc around the player that leads back to the nest.
+  { x: 2870, y: 3090 },
+  { x: 3060, y: 2960 },
+  { x: 3250, y: 3050 },
+  { x: 3300, y: 3260 },
   { x: 3500, y: 2600 },
   { x: 3000, y: 2350 },
   { x: 2150, y: -700 },
@@ -208,12 +222,13 @@ export const INITIAL_EGG_POSITIONS: Point[] = [
 
 export const NEST_INTERACTION_RADIUS = 170;
 export const FOLLOW_DISTANCE = 68;
-export const ENEMY_EGG_CAPACITY = 8;
 export const DEBUG_OPEN_UPGRADE_MENU = false;
 
 export const UPGRADE_CONFIG = {
   initialCost: 5,
   costStep: 5,
+  // Local stageIndex (evolution 3) that opens the upgrade station.
+  stationLocalEvolution: 2,
 } as const;
 
 export const EGG_PICKUP_FEEDBACK = {
