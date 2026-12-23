@@ -80,6 +80,7 @@ import {
   type GuideCandidates,
   type GuideTargetType,
 } from "./systems/guidance/guide-target";
+import { findFreePlace } from "./systems/guidance/free-place";
 import { DirectionalArrowTrail } from "./systems/guidance/directional-arrow-trail";
 import {
   GRASS_WORLD_TUTORIAL_CONFIG,
@@ -3169,17 +3170,69 @@ async function bootstrap() {
   baseIndicatorText.anchor.set(0.5);
   baseIndicatorText.width = 108;
   baseIndicatorText.height = (108 * 35) / 112;
-  baseIndicatorText.position.set(0, 48);
   baseIndicator.addChild(baseArrow, baseIndicatorText);
   baseIndicator.visible = false;
   const directionalArrowTrail = new DirectionalArrowTrail(hudFrames.nestArrow);
   world.addChildAt(directionalArrowTrail.container, world.getChildIndex(base));
   const tutorialIndicatorLabel = label("", 14, 0xfff2a6);
   tutorialIndicatorLabel.anchor.set(0.5);
-  tutorialIndicatorLabel.position.set(0, 48);
   tutorialIndicatorLabel.visible = false;
   baseIndicator.addChild(tutorialIndicatorLabel);
   app.stage.addChild(baseIndicator);
+  const INDICATOR_GAP = 4;
+  const INDICATOR_LABEL_OFFSET = 48;
+
+  /** Points the indicator at the target, keeping arrow and label off the HUD. */
+  function layoutIndicator(targetScreen: Point) {
+    const screen = { width: window.innerWidth, height: window.innerHeight };
+    const obstacles = [currencyBadge, progressBadge, rankingPanel, specialPowerUpHud]
+      .filter((item) => item.visible)
+      .map((item) => item.getBounds().rectangle);
+    if (baseArrow.visible) {
+      // The arrow turns, so it takes its diagonal on both axes.
+      const diagonal = Math.hypot(baseArrow.width, baseArrow.height);
+      const arrowSize = { width: diagonal, height: diagonal };
+      const place = findFreePlace(
+        baseIndicator.position,
+        arrowSize,
+        screen,
+        obstacles,
+        INDICATOR_GAP,
+      );
+      baseIndicator.position.set(place.x, place.y);
+      obstacles.push(
+        new Rectangle(
+          place.x - arrowSize.width / 2,
+          place.y - arrowSize.height / 2,
+          arrowSize.width,
+          arrowSize.height,
+        ),
+      );
+    }
+    const rotation = Math.atan2(
+      targetScreen.y - baseIndicator.y,
+      targetScreen.x - baseIndicator.x,
+    );
+    baseIndicator.rotation = rotation;
+    const text = baseIndicatorText.visible ? baseIndicatorText : tutorialIndicatorLabel;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    const place = findFreePlace(
+      {
+        x: baseIndicator.x - sin * INDICATOR_LABEL_OFFSET,
+        y: baseIndicator.y + cos * INDICATOR_LABEL_OFFSET,
+      },
+      { width: text.width, height: text.height },
+      screen,
+      obstacles,
+      INDICATOR_GAP,
+    );
+    // The label is a child of the rotated indicator: undo the turn.
+    const offsetX = place.x - baseIndicator.x;
+    const offsetY = place.y - baseIndicator.y;
+    text.position.set(offsetX * cos + offsetY * sin, offsetY * cos - offsetX * sin);
+    text.rotation = -rotation;
+  }
   // Keep the world covered until the first camera frame has been verified.
   // This prevents a visible origin-frame while assets/player/camera settle.
   const bootCover = new Graphics();
@@ -6276,12 +6329,7 @@ async function bootstrap() {
           ),
         );
       }
-      baseIndicator.rotation = Math.atan2(
-        targetScreen.y - baseIndicator.y,
-        targetScreen.x - baseIndicator.x,
-      );
-      baseIndicatorText.rotation = -baseIndicator.rotation;
-      tutorialIndicatorLabel.rotation = -baseIndicator.rotation;
+      layoutIndicator(targetScreen);
     }
   });
 }
