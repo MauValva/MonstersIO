@@ -4703,7 +4703,7 @@ async function bootstrap() {
     upgradeStation.visible = true;
     upgradeStation.scale.set(0.1);
     upgradeStation.alpha = 0;
-    if (!waterWorldActive) setTutorialTarget("UPGRADE");
+    if (!waterWorldActive && !firstUpgradeCompleted) setTutorialTarget("UPGRADE");
     upgradeStationArmed = true;
     sessionTelemetry.record(time, "UPGRADE_INTRODUCED", "MEDIUM");
   }
@@ -4998,6 +4998,28 @@ async function bootstrap() {
     portalActivationElapsed = 0;
   }
 
+  // The save has no tutorial data: what was learned follows from the evolution
+  // and the upgrades, so older saves work too.
+  function resumeLearnedProgress() {
+    if (progression.stageIndex < 1) return;
+    const tutorial = getActiveTutorialSystem();
+    for (const objective of tutorial.config.objectives) {
+      tutorial.markObjectiveComplete(objective.id);
+    }
+    setTutorialTarget(null);
+    redIntroChaseCompleted = true;
+    hideTutorialCompleted = true;
+    magnetTutorialShown = true;
+    enemyTutorialShown = true;
+    if (progression.stageIndex < UPGRADE_CONFIG.stationLocalEvolution) return;
+    if (upgradeLevels.speed > 0 || upgradeLevels.pickupRadius > 0) {
+      firstUpgradeCompleted = true;
+      upgradeTutorialStep = 3;
+    }
+    // startGameplay loads the artwork, which then opens the station.
+    upgradeUnlockRequested = true;
+  }
+
   function enterSceneRuntime() {
     const design = getActiveLevelDesign();
     activeLevelDesignId = design.worldId;
@@ -5009,6 +5031,7 @@ async function bootstrap() {
     // Keep the upgrade station close to the active player's Nest in both worlds.
     upgradeStation.position.set(design.nest.position.x + 300, design.nest.position.y);
     player.position.copyFrom(design.player.initialPosition);
+    let restoredFromSave = false;
     if (restoreSavedSession && restoredWorld && levelManager.activeId === savedGame?.activeWorld) {
       player.position.set(restoredWorld.player.x, restoredWorld.player.y);
       currency = restoredWorld.currency;
@@ -5027,12 +5050,14 @@ async function bootstrap() {
       }
       carried = restoredWorld.carried;
       restoreSavedSession = false;
+      restoredFromSave = true;
     }
     enemySystem.resetForScene(design.rivals);
     pacingDirector.reset(design.pacing.director);
     playerSystem.redraw();
     getActiveTutorialSystem().enter();
     setTutorialTarget(getActiveTutorialTarget());
+    if (restoredFromSave) resumeLearnedProgress();
     spawnInitialPowerUps();
   }
 
