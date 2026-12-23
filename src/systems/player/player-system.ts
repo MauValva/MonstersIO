@@ -376,6 +376,7 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     updateIdleVisual,
     getVisualGroundGlobalPosition,
     getPosedShadow,
+    getBeeResource: bee?.getResource,
     updatePickupRangeIndicator,
     pulsePickupRangeIndicator,
     resetForNewWorld,

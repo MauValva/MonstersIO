@@ -83,7 +83,6 @@ export function createPlayerBee(
     player.addChild(view.container);
     active = { view, shadow, pairs };
     setActive(true);
-    if (evolution < PLAYER_BEE_EVOLUTIONS) void load(evolution + 1);
   }
 
   function refresh() {
@@ -101,6 +100,7 @@ export function createPlayerBee(
       void show(evolution, requestId).catch((error: unknown) => {
         console.error(`Failed to create player bee evolution ${evolution}`, error);
       });
+      if (evolution < PLAYER_BEE_EVOLUTIONS) void load(evolution + 1);
     }
   }
 
@@ -124,6 +124,7 @@ export function createPlayerBee(
   return {
     refresh,
     update,
+    getResource: (evolution: number) => resources.get(evolution),
     isVisible: () => active !== undefined,
     getShadow: (drop: number) => active && { source: active.view.container, shadow: active.shadow, drop },
   };
