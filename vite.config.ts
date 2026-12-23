@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import {
   GAME_ASSETS,
   GRASS_WORLD_PLAYER_NEST_ASSET,
+  GRASS_WORLD_PORTAL_ASSET,
   GRASS_WORLD_SCENE_ASSETS,
   GRASS_WORLD_SCENERY_ASSETS,
   LAVA_WORLD_PLAQUE_ASSET,
@@ -21,6 +22,7 @@ export default defineConfig({
       for (const path of [
         ...Object.values(GAME_ASSETS),
         GRASS_WORLD_PLAYER_NEST_ASSET,
+        GRASS_WORLD_PORTAL_ASSET,
         ...Object.values(GRASS_WORLD_SCENE_ASSETS),
         ...Object.values(GRASS_WORLD_SCENERY_ASSETS),
         ...WATER_WORLD_EVOLUTION_ASSETS,

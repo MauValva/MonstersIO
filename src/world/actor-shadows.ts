@@ -1,0 +1,62 @@
+import { Color, ColorMatrixFilter, Container, Matrix, Sprite, type ColorMatrix } from "pixi.js";
+import { SHADOW_ALPHA, SHADOW_COLOR } from "./world-scenery";
+
+export type ShadowCaster = {
+  sprite: Sprite;
+  /** How far the shadow falls below the sprite, in world units. */
+  drop: number;
+};
+
+/** Paints everything in one color, so overlapping shadows do not get darker. */
+function createShadowFilter() {
+  const [red, green, blue] = new Color(SHADOW_COLOR).toArray();
+  const filter = new ColorMatrixFilter();
+  const matrix: ColorMatrix = [
+    0, 0, 0, 0, red,
+    0, 0, 0, 0, green,
+    0, 0, 0, 0, blue,
+    0, 0, 0, SHADOW_ALPHA, 0,
+  ];
+  filter.matrix = matrix;
+  return filter;
+}
+
+/** Ground shadows that follow moving sprites, whatever container they are in. */
+export function createActorShadows(world: Container) {
+  const layer = new Container();
+  layer.filters = [createShadowFilter()];
+  const shadows: Sprite[] = [];
+  const matrix = new Matrix();
+
+  /** Places the shadow under its caster; false when the caster is not on show. */
+  function follow(shadow: Sprite, { sprite, drop }: ShadowCaster) {
+    matrix.identity();
+    let alpha = 1;
+    for (let node: Container | null = sprite; node !== world; node = node.parent) {
+      if (!node?.visible) return false;
+      node.updateLocalTransform();
+      matrix.prepend(node.localTransform);
+      alpha *= node.alpha;
+    }
+    matrix.translate(0, drop);
+    shadow.texture = sprite.texture;
+    shadow.anchor.copyFrom(sprite.anchor);
+    shadow.setFromMatrix(matrix);
+    shadow.alpha = alpha;
+    return true;
+  }
+
+  function update(casters: readonly ShadowCaster[]) {
+    let used = 0;
+    for (const caster of casters) {
+      shadows[used] ??= layer.addChild(new Sprite());
+      if (follow(shadows[used], caster)) used += 1;
+    }
+    shadows.forEach((shadow, index) => {
+      shadow.visible = index < used;
+    });
+    layer.visible = used > 0;
+  }
+
+  return { layer, update };
+}

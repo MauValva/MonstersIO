@@ -12,12 +12,20 @@ const PIECE_SIZE = 304;
  */
 const MAP_COLUMNS = 19;
 const MAP_ROWS = 26;
-const SHADOW_COLOR = 0x0b3a3c;
-const SHADOW_ALPHA = 0.55;
+export const SHADOW_COLOR = 0x0b3a3c;
+export const SHADOW_ALPHA = 0.55;
 /** How far a shadow falls below its object, in world units. */
-const SHADOW_DROP = { hideout: 17, ornament: 11 };
+export const SHADOW_DROP = {
+  hideout: 17,
+  ornament: 11,
+  nest: 11,
+  portal: 18,
+  egg: 7,
+  /** From the first to the last evolution: a bigger creature is higher. */
+  creature: { first: 8, last: 14 },
+};
 /** Scenery images hold 1.5 pixels per world unit. */
-const IMAGE_SCALE = 1.5;
+export const IMAGE_SCALE = 1.5;
 
 const HIDEOUT_ANCHOR = { x: 0.5, y: 0.88 };
 const HIDEOUT_SIZE_MULTIPLIER = 1.15;

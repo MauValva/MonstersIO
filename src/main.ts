@@ -77,6 +77,8 @@ import {
   WATER_WORLD_TUTORIAL_CONFIG,
   type TutorialTarget,
 } from "./config/scene-tutorial-config";
+import { createActorShadows } from "./world/actor-shadows";
+import { IMAGE_SCALE, SHADOW_DROP } from "./world/world-scenery";
 import { createTutorialSystem } from "./systems/tutorial/tutorial-system";
 import {
   createGoldMineSystem,
@@ -99,6 +101,10 @@ import {
   Texture,
   TextureSource,
 } from "pixi.js";
+
+/** In world units. */
+const GRASS_PORTAL_WIDTH = 300;
+const WATER_NEST_SCALE = 1.2;
 
 const app = new Application();
 async function bootstrap() {
@@ -152,6 +158,7 @@ async function bootstrap() {
     WATER_WORLD_ASSET_MANIFEST,
   ]);
   const grassWorldPlayerNestTexture = assetRegistry.get("grassWorldPlayerNest");
+  const grassWorldPortalTexture = assetRegistry.get("grassWorldPortal");
   const grassWorldEnemyBatTexture = assetRegistry.get("grassWorldEnemyBat");
   const grassWorldEnemyRedTexture = assetRegistry.get("grassWorldEnemyRed");
   const grassWorldEnemyNest01Texture = assetRegistry.get("grassWorldEnemyNest01");
@@ -261,7 +268,7 @@ async function bootstrap() {
     });
   });
   // EggMineWaterWorld.png contains three independent environment artworks:
-  // Egg Mine, the portal, and the locked Water World sign.
+  // Egg Mine, the old portal (unused), and the locked Water World sign.
   const worldAtlasFrame = (x: number, y: number, width: number, height: number) =>
     new Texture({
       source: worldAtlasTexture.source,
@@ -269,7 +276,6 @@ async function bootstrap() {
     });
   const worldAtlasTextures = {
     eggMine: worldAtlasFrame(0, 0, 350, 309),
-    portal: worldAtlasFrame(350, 0, 350, 309),
     waterWorld: worldAtlasFrame(670, 0, 354, 309),
   };
   // These markers sit halfway along the route from the player's Nest toward
@@ -484,7 +490,7 @@ async function bootstrap() {
   const nestSprite = new Sprite(grassWorldPlayerNestTexture);
   nestSprite.anchor.set(0.5);
   nestSprite.position.set(0, 0);
-  nestSprite.scale.set(1.2);
+  nestSprite.scale.set(1 / IMAGE_SCALE);
   const basePreview = new Container();
   basePreview.position.set(0, -22);
   const portalActivationFx = new Container();
@@ -2449,6 +2455,34 @@ async function bootstrap() {
     },
   });
   const { enemies } = enemySystem;
+  const actorShadows = createActorShadows(world);
+  function updateActorShadows() {
+    // Only Grass World has the flat ground these shadows were drawn for.
+    if (levelManager.activeId !== "grass-world") {
+      actorShadows.update([]);
+      return;
+    }
+    const { first, last } = SHADOW_DROP.creature;
+    const playerDrop =
+      first + (last - first) * Math.min(1, progression.stageIndex / (playerEvolutionFrames.length - 1));
+    const eggSprites = eggSystem.eggs
+      .map((egg) => egg.children[0])
+      .filter((child): child is Sprite => child instanceof Sprite);
+    actorShadows.update([
+      { sprite: nestSprite, drop: SHADOW_DROP.nest },
+      ...(progression.isPortalActive
+        ? [{ sprite: basePreviewEvolution, drop: SHADOW_DROP.portal }]
+        : []),
+      ...eggSprites.map((sprite) => ({ sprite, drop: SHADOW_DROP.egg })),
+      ...enemies.flatMap(({ cloud, art }) =>
+        [cloud, art].map((sprite) => ({ sprite, drop: first })),
+      ),
+      ...[playerSystem.playerCloud, playerSystem.playerEvolution].map((sprite) => ({
+        sprite,
+        drop: playerDrop,
+      })),
+    ]);
+  }
   // A vegetação fica na frente dos personagens e dos ovos no mapa.
   // Rival nests belong above the ground, but behind eggs, characters and
   // vegetation. They must not visually cover the gameplay actors.
@@ -2467,6 +2501,7 @@ async function bootstrap() {
   // opaque ground cover the player, nests and other world entities.
   // Keep the Gold Mine above the ground, but below vegetation and gameplay actors.
   world.setChildIndex(goldMineLayer, obstacleLayerIndex);
+  world.addChildAt(actorShadows.layer, obstacleLayerIndex);
   // Bushes are foreground cover and must render above gameplay actors.
   world.setChildIndex(obstacles, world.children.length - 1);
   world.setChildIndex(waterObstacles, world.children.length - 1);
@@ -2546,7 +2581,6 @@ async function bootstrap() {
       ? {
           ...stages[stages.length - 1],
           threshold: progression.portalEggRequirement ?? stages[stages.length - 1].threshold,
-          scale: getWorldEvolutionConfig("grass-world").portalScale,
         }
       : stages[nextIndex];
     const previewFrameIndex = waterWorldActive
@@ -2554,7 +2588,7 @@ async function bootstrap() {
       : Math.min(nextIndex, playerEvolutionFrames.length - 1);
     nestSprite.visible = !isPortalPreview;
     const previewTexture = isPortalPreview
-      ? worldAtlasTextures.portal
+      ? grassWorldPortalTexture
       : waterWorldActive
         ? waterWorldEvolutionTextures[previewFrameIndex]
         : playerEvolutionFrames[previewFrameIndex];
@@ -2612,7 +2646,8 @@ async function bootstrap() {
     basePreviewEvolution.texture = previewTexture;
     basePreviewEvolutionColor.texture = previewTexture;
     if (isPortalPreview) {
-      basePreviewEvolution.position.set(0, -142);
+      // The portal takes the place of the nest.
+      basePreviewEvolution.position.set(0, -basePreview.y);
     } else {
       basePreviewEvolution.position.set(15, -150 + nestEvolutionVerticalOffset);
     }
@@ -2629,9 +2664,13 @@ async function bootstrap() {
     const preserveGrassEvolutionAspect =
       !waterWorldActive && !isPortalPreview && previewFrameIndex === 5;
     const targetPreviewWidth =
-      (isPortalPreview ? 230 : 176) * nextStage.scale * nestMonsterScale * waterPreviewEvolutionScale;
+      isPortalPreview
+        ? GRASS_PORTAL_WIDTH
+        : 176 * nextStage.scale * nestMonsterScale * waterPreviewEvolutionScale;
     const targetPreviewHeight =
-      (isPortalPreview ? 203 : 226) * nextStage.scale * nestMonsterScale * waterPreviewEvolutionScale;
+      isPortalPreview
+        ? GRASS_PORTAL_WIDTH * (previewTexture.height / previewTexture.width)
+        : 226 * nextStage.scale * nestMonsterScale * waterPreviewEvolutionScale;
     if (preserveGrassEvolutionAspect || (waterWorldActive && !isPortalPreview)) {
       const textureAspect = previewTexture.width / Math.max(1, previewTexture.height);
       const boxAspect = targetPreviewWidth / targetPreviewHeight;
@@ -4354,7 +4393,7 @@ async function bootstrap() {
     sprite.texture = isPortal
       ? waterWorldActive
         ? lavaWorldPortalTexture
-        : worldAtlasTextures.portal
+        : grassWorldPortalTexture
       : waterWorldActive
         ? waterWorldEvolutionTextures[waterEvolutionIndex]
         : playerEvolutionFrames[Math.min(index, playerEvolutionFrames.length - 1)];
@@ -4978,10 +5017,9 @@ async function bootstrap() {
   function enterSceneRuntime() {
     const design = getActiveLevelDesign();
     activeLevelDesignId = design.worldId;
-    nestSprite.texture =
-      design.worldId === "water-world"
-        ? waterWorldPlayerNestTexture
-        : grassWorldPlayerNestTexture;
+    const inWaterWorld = design.worldId === "water-world";
+    nestSprite.texture = inWaterWorld ? waterWorldPlayerNestTexture : grassWorldPlayerNestTexture;
+    nestSprite.scale.set(inWaterWorld ? WATER_NEST_SCALE : 1 / IMAGE_SCALE);
     base.position.copyFrom(design.nest.position);
     // Keep the upgrade station close to the active player's Nest in both worlds.
     upgradeStation.position.set(design.nest.position.x + 300, design.nest.position.y);
@@ -6164,6 +6202,8 @@ async function bootstrap() {
       tutorialIndicatorLabel.rotation = -baseIndicator.rotation;
     }
   });
+  // Runs after the game loop above, once every actor is in its final place.
+  app.ticker.add(updateActorShadows);
 }
 
 void bootstrap().catch((error: unknown) => {

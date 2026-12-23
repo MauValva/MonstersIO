@@ -48,7 +48,9 @@ export const LAVA_WORLD_PORTAL_ASSET =
   './assets/Arts/Environment/WaterWorld/LavaPortal.png';
 
 export const GRASS_WORLD_PLAYER_NEST_ASSET =
-  './assets/Arts/Environment/GrassWorld/PlayerNest.png';
+  './assets/Arts/Environment/GrassWorld/v3/ninho.webp';
+export const GRASS_WORLD_PORTAL_ASSET =
+  './assets/Arts/Environment/GrassWorld/v3/portal.webp';
 
 export const GRASS_WORLD_SCENE_ASSETS = {
   cloud: './assets/Arts/Environment/GrassWorld/GrassCloud.png',

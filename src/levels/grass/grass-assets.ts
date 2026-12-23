@@ -1,6 +1,7 @@
 import {
   GAME_ASSETS,
   GRASS_WORLD_PLAYER_NEST_ASSET,
+  GRASS_WORLD_PORTAL_ASSET,
   GRASS_WORLD_SCENE_ASSETS,
   GRASS_WORLD_SCENERY_ASSETS,
 } from "../../assets";
@@ -11,6 +12,7 @@ export const GRASS_WORLD_ASSET_MANIFEST: SceneAssetManifest = {
   assets: [
     { id: "playerEvolutionTexture", path: GAME_ASSETS.player, scope: "SCENE" },
     { id: "grassWorldPlayerNest", path: GRASS_WORLD_PLAYER_NEST_ASSET, scope: "SCENE" },
+    { id: "grassWorldPortal", path: GRASS_WORLD_PORTAL_ASSET, scope: "SCENE" },
     { id: "grassWorldEnemyBat", path: GRASS_WORLD_SCENE_ASSETS.enemyBat, scope: "SCENE" },
     { id: "grassWorldEnemyRed", path: GRASS_WORLD_SCENE_ASSETS.enemyRed, scope: "SCENE" },
     { id: "grassWorldEnemyNest01", path: GRASS_WORLD_SCENE_ASSETS.nest01, scope: "SCENE" },
