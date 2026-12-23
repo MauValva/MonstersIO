@@ -15,6 +15,7 @@ import { createSceneRuntime } from "./levels/scene-runtime";
 import { createGameSession } from "./game/game-session";
 import { createSceneEventBus, type SceneContext } from "./game/scene-context";
 import { loadGameSave, normalizeWorldSave, saveGameState } from "./game/save-game";
+import { createMilestoneTracker, inferMilestones } from "./game/milestones";
 import {
   CAMPAIGN_CONFIG,
   START_IN_WATER_WORLD,
@@ -194,6 +195,13 @@ async function bootstrap() {
   const waterWorldHideoutTexture = assetRegistry.get("waterWorldHideout");
   const savedGame = loadGameSave();
   const restoredWorld = savedGame ? normalizeWorldSave(savedGame.worlds[savedGame.activeWorld]) : null;
+  const milestones = createMilestoneTracker(
+    savedGame?.milestones ??
+      (savedGame && restoredWorld
+        ? inferMilestones(savedGame.activeWorld, restoredWorld, savedGame.completedWorlds)
+        : []),
+    poki.measure,
+  );
   const session = createGameSession({
     campaign: {
       activeWorld: savedGame?.activeWorld ?? null,
@@ -2472,6 +2480,7 @@ async function bootstrap() {
           },
     onPlayerRobbed: (enemy) => {
       thief = enemy;
+      milestones.reach("tutorial:first-robbery");
     },
     onRedIntroSteal: () => {
       if (!enemyTutorialShown) enemyTutorialPending = true;
@@ -2962,6 +2971,7 @@ async function bootstrap() {
       if (currency < cost) return;
       currency -= cost;
       lastPurchaseTime = time;
+      milestones.reach("tutorial:first-purchase");
       upgradeLevels[key] += 1;
       sessionTelemetry.record(time, "UPGRADE_PURCHASED", "MEDIUM", key);
       if (
@@ -4852,7 +4862,14 @@ async function bootstrap() {
     ui.alpha = 1;
     evolving = false;
     const enteredNextWorld = progression.state === "TRANSITIONING";
-    if (!enteredNextWorld) progression.completeEvolution(evolutionTarget);
+    if (!enteredNextWorld) {
+      progression.completeEvolution(evolutionTarget);
+      // A large delivery can skip evolutions; the funnel still counts each one.
+      const worldId = getActiveLevelDesign().worldId;
+      for (let evolution = 2; evolution <= evolutionTarget + 1; evolution += 1) {
+        milestones.reach(`evolution:${worldId}-${evolution}`);
+      }
+    }
     waterWorldCounter.text = `${getWaterWorldEvolutionNumber()}/10`;
     // The portal timeline activates the Water World before this cleanup runs.
     // Detect entry from the transition target itself so gameplay layers are
@@ -5173,6 +5190,7 @@ async function bootstrap() {
       version: 1,
       activeWorld,
       completedWorlds: [...session.campaign.completedWorlds],
+      milestones: milestones.reached,
       worlds: {
         [activeWorld]: {
           delivered: progression.delivered,
@@ -5473,6 +5491,7 @@ async function bootstrap() {
     }
     updateCarriedEggBushAnimations(dt);
     const isPlayerMoving = Math.hypot(input.x, input.y) > 0.05;
+    if (isPlayerMoving) milestones.reach("tutorial:first-move");
     playerSystem.updateIdleVisual(
       time,
       isPlayerMoving,
@@ -5577,6 +5596,7 @@ async function bootstrap() {
         shakeCamera(0.14, 5);
         world.addChildAt(egg, world.getChildIndex(player));
         lastEggPickupTime = time;
+        milestones.reach("tutorial:first-egg");
         pacingDirector.request("NEAR_LEVEL_UP");
         updateUI();
       }
@@ -5852,6 +5872,7 @@ async function bootstrap() {
         const depositedCount = depositingEggs.length;
         const delivery = pendingDelivery!;
         lastDepositTime = time;
+        milestones.reach("tutorial:first-delivery");
         if (progression.delivered > 0) {
           firstDepositCompleted = true;
           clearTutorialTarget("NEST");
@@ -5887,6 +5908,7 @@ async function bootstrap() {
         if (delivery.portalReady && progression.completePortal()) {
           // Deposit completion, not portal reveal, completes the current world.
           // The transition is queued once and cannot be duplicated by input.
+          milestones.reach(`portal:${getActiveLevelDesign().worldId}`);
           campaignManager.completeCurrentWorld();
           progression.beginTransition();
           pendingPortalTransition = true;
