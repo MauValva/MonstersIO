@@ -2495,7 +2495,7 @@ async function bootstrap() {
     const eggSprites = eggSystem.eggs
       .map((egg) => egg.children[0])
       .filter((child): child is Sprite => child instanceof Sprite);
-    const posed = enemySystem.getPosedShadows(first, last);
+    const posed = [...enemySystem.getPosedShadows(first, last), ...guardSystem.getPosedShadows(last)];
     const playerShadow = playerSystem.getPosedShadow(playerDrop);
     if (playerShadow) posed.push(playerShadow);
     actorShadows.update([

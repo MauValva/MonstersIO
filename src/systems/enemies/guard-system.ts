@@ -459,5 +459,9 @@ export function createGuardSystem(
     clear();
   }
 
-  return { guards, update, isEngaged, clear, resetForScene };
+  function getPosedShadows(drop: number) {
+    return guards.flatMap((guard) => guard.view.getShadow(drop) ?? []);
+  }
+
+  return { guards, update, isEngaged, getPosedShadows, clear, resetForScene };
 }

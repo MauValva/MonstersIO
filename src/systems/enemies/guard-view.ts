@@ -2,6 +2,7 @@ import { Container, Graphics } from "pixi.js";
 import { GUARD_CRAB_DIRECTORY } from "../../assets";
 import { GUARD } from "../../config/guard";
 import type { Point } from "../../game/types";
+import { createCreatureShadow } from "../creatures/animated-creature";
 import { CreatureView, loadCreatureResource, type CreatureResource } from "../creatures/creature-view";
 import { drawGuardCrab, type GuardArtState } from "./guard-art";
 import type { GuardPhase } from "./guard-system";
@@ -64,6 +65,7 @@ export function createGuardViewFactory(load = loadCrab) {
     fallback.scale.set(GUARD.artSize / 140);
     container.addChild(fallback);
     let animation: CreatureView | undefined;
+    let shadow: ReturnType<typeof createCreatureShadow> | undefined;
     let disposed = false;
     let initialized = false;
 
@@ -77,6 +79,7 @@ export function createGuardViewFactory(load = loadCrab) {
       animation.container.scale.set(GUARD.artSize / loaded.data.size);
       animation.container.visible = false;
       container.addChild(animation.container);
+      shadow = createCreatureShadow(animation.container);
     }).catch((error: unknown) => console.warn("Guard crab art could not be created", error));
 
     function update(dt: number, frame: GuardFrame): void {
@@ -90,6 +93,7 @@ export function createGuardViewFactory(load = loadCrab) {
       const limit = MOTION.maxTurnPerSecond * dt;
       node.rotation += initialized ? Math.max(-limit, Math.min(limit, delta)) : delta;
       animation.play(dt, clip, { rhythm, blendSeconds: MOTION.blendSeconds });
+      shadow?.sync();
       initialized = true;
       node.visible = true;
       fallback.visible = false;
@@ -97,10 +101,11 @@ export function createGuardViewFactory(load = loadCrab) {
 
     function destroy(): void {
       disposed = true;
+      shadow?.destroy();
       animation?.destroy();
       container.destroy({ children: true });
     }
 
-    return { container, update, destroy };
+    return { container, update, getShadow: (drop: number) => shadow?.getCaster(drop), destroy };
   };
 }

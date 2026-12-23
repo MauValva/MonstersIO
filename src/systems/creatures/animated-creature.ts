@@ -30,6 +30,20 @@ function syncShadowParts(pairs: readonly PartPair[]) {
   }
 }
 
+/** A second drawing of the creature, for the ground shadow; sync it after each pose. */
+export function createCreatureShadow(source: Container) {
+  const shadow = new Container();
+  const pairs: PartPair[] = [];
+  for (const part of source.children) shadow.addChild(cloneShadowPart(part, pairs));
+  const sync = () => syncShadowParts(pairs);
+  sync();
+  return {
+    sync,
+    getCaster: (drop: number) => ({ source, shadow, drop }),
+    destroy: () => shadow.destroy({ children: true }),
+  };
+}
+
 const resources = new Map<string, Promise<CreatureResource | undefined>>();
 
 function resourceKey(directory: string, evolution: number) {
@@ -61,10 +75,7 @@ export function forgetAnimatedCreatureResource(directory: string, evolution: num
 
 export function createAnimatedCreature(resource: CreatureResource, motion = { heading: 0, turn: 0 }) {
   const view = new CreatureView(resource);
-  const shadow = new Container();
-  const pairs: PartPair[] = [];
-  for (const part of view.container.children) shadow.addChild(cloneShadowPart(part, pairs));
-  syncShadowParts(pairs);
+  const shadow = createCreatureShadow(view.container);
   view.container.rotation = motion.heading;
 
   function update(dt: number, deltaX: number, deltaY: number) {
@@ -81,15 +92,15 @@ export function createAnimatedCreature(resource: CreatureResource, motion = { he
     motion.turn += (targetTurn - motion.turn) * (1 - Math.exp(-TURN_RESPONSE * dt));
     view.container.rotation = motion.heading;
     view.update(dt, { speed, turn: motion.turn });
-    syncShadowParts(pairs);
+    shadow.sync();
   }
 
   return {
     container: view.container,
     update,
-    getShadow: (drop: number) => ({ source: view.container, shadow, drop }),
+    getShadow: shadow.getCaster,
     destroy() {
-      shadow.destroy({ children: true });
+      shadow.destroy();
       view.destroy();
     },
   };

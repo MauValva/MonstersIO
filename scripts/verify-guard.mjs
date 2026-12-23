@@ -745,8 +745,14 @@ const near = (value, expected, message) => assert.ok(Math.abs(value - expected) 
   const [provisional, animated] = current.view.container.children;
   assert.equal(provisional.visible, false);
   assert.equal(animated.visible, true);
+  const [caster] = fixture.guardSystem.getPosedShadows(9);
+  assert.equal(caster.source, animated, "the shadow follows the animated crab");
+  assert.equal(caster.drop, 9);
+  assert.deepEqual(caster.shadow.children.map((part) => part.x), animated.children.map((part) => part.x));
   fixture.guardSystem.clear();
   assert.equal(animated.destroyed, true);
+  assert.equal(caster.shadow.destroyed, true);
+  assert.deepEqual(fixture.guardSystem.getPosedShadows(9), []);
   assert.equal(current.container.parent, null);
 }
 
