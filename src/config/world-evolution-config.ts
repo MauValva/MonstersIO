@@ -93,3 +93,23 @@ export function getGlobalEvolutionLevel(
     );
   return previousEvolutionCount + localEvolutionLevel + 1;
 }
+
+/** Delivered eggs for forms 1 to 3 once the creature choice is on; the rest keep their thresholds. */
+const choiceThresholds = [5, 10, 18] as const;
+export const CREATURE_CHOICE_EGGS = choiceThresholds[0];
+
+function choiceProgress(world: LevelId) {
+  const config = WORLD_EVOLUTION_CONFIGS[world];
+  return {
+    thresholds: [...choiceThresholds, ...config.stages.slice(3).map((stage) => stage.threshold)],
+    portalEggRequirement: config.portalEggRequirement,
+  };
+}
+
+export const CREATURE_CHOICE_PROGRESS = {
+  "grass-world": choiceProgress("grass-world"),
+  "water-world": choiceProgress("water-world"),
+  "desert-world": choiceProgress("desert-world"),
+  "ice-world": choiceProgress("ice-world"),
+  "lava-world": choiceProgress("lava-world"),
+};

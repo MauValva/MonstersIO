@@ -1,10 +1,14 @@
 import { BASE_PLAYER_SPEED } from "../config/game-config";
 import { REGISTERED_WORLD_IDS, type LevelId } from "../levels/level-types";
 import type { ProgressionState } from "../systems/progression/progression-system";
+import { WORLD_CREATURES, type Creature } from "../config/world-creatures";
+import type { CreatureCards } from "./creature-choice";
 
 const SAVE_KEY = "monster-io-pixi.save.v1";
 
 export type WorldSaveState = {
+  cards?: CreatureCards;
+  chosen?: Creature;
   delivered: number;
   globalDelivered: number;
   stageIndex: number;
@@ -65,16 +69,26 @@ export function saveGameState(save: GameSaveState) {
   }
 }
 
+function validCards(value: unknown): value is CreatureCards {
+  return Array.isArray(value) && value.length === 3 && new Set(value).size === 3 &&
+    value.every((card) => Object.values(WORLD_CREATURES).some((locals) =>
+      locals.some((creature) => creature === card)));
+}
+
 export function normalizeWorldSave(value: unknown): WorldSaveState | null {
   if (!value || typeof value !== "object") return null;
   const candidate = value as Partial<WorldSaveState>;
   const player = candidate.player;
   const upgrades = candidate.upgrades;
   if (!player || !upgrades) return null;
+  const cards = validCards(candidate.cards) ? candidate.cards : undefined;
+  const chosen = candidate.chosen;
   const allowedStates: ProgressionState[] = [
     "EVOLVING", "PORTAL_ACTIVE", "PORTAL_COMPLETED", "TRANSITIONING", "WORLD_COMPLETED",
   ];
   return {
+    ...(cards && { cards }),
+    ...(chosen && cards?.includes(chosen) && { chosen }),
     delivered: Math.max(0, finite(candidate.delivered)),
     globalDelivered: Math.max(0, finite(candidate.globalDelivered)),
     stageIndex: Math.max(0, Math.floor(finite(candidate.stageIndex))),
