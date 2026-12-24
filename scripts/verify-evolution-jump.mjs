@@ -184,7 +184,7 @@ try {
   await send("Runtime.enable");
   await send("Page.enable");
   await send("Fetch.enable", { patterns: [
-    { urlPattern: "*game-cdn.poki.com*" }, { urlPattern: "*/abelha/evo4.anim.json" },
+    { urlPattern: "*game-cdn.poki.com*" }, { urlPattern: "*/abelha/evo4.anim.*" },
   ] });
   await send("Emulation.setDeviceMetricsOverride", {
     width: 836, height: 470, deviceScaleFactor: 1, mobile: false,

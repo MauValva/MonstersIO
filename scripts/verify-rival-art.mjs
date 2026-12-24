@@ -16,7 +16,7 @@ const { createPlayerCreature } = await import("../src/systems/player/player-crea
 const { createPlayerCreaturePoses } = await import("../src/systems/player/player-creature-pose.ts");
 const { getPlayerCreature } = await import("../src/config/world-creatures.ts");
 const { createRivalView } = await import("../src/systems/enemies/rival-view.ts");
-const { PLAYER_CREATURE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
+const { CREATURE_ANIMATION_EXTENSION, PLAYER_CREATURE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
 const { default: viteConfig, BUILD_ASSET_PATHS } = await import("../vite.config.ts");
 const { decodeCreatureData } = await import("../src/systems/creatures/creature-data.ts");
 const { createActorShadows } = await import("../src/world/actor-shadows.ts");
@@ -117,10 +117,13 @@ assert.deepEqual(axolotl.requests.map(({ directory, evolution }) => [directory, 
 assert.deepEqual(bee.requests.map(({ directory, evolution }) => [directory, evolution]),
   [2, 5, 8].map((evolution) => ["./assets/creatures/abelha", evolution]));
 const requestedFiles = [...lion.requests, ...rhino.requests, ...axolotl.requests, ...bee.requests].flatMap(({ directory, evolution }) =>
-  ["anim.json", "json", "webp"].map((ext) => `${directory}/evo${evolution}.${ext}`));
+  [CREATURE_ANIMATION_EXTENSION, ".json", ".webp"].map((ext) => `${directory}/evo${evolution}${ext}`));
 assert.deepEqual([...RIVAL_ART_ASSETS].sort(), requestedFiles.filter((file) => !PLAYER_CREATURE_ASSETS.includes(file)).sort());
 for (const file of requestedFiles) {
-  assert.ok(statSync(new URL(`../public/${file}`, import.meta.url)).size > 0, file);
+  const source = file.endsWith(CREATURE_ANIMATION_EXTENSION)
+    ? file.slice(0, -CREATURE_ANIMATION_EXTENSION.length) + ".anim.json"
+    : file;
+  assert.ok(statSync(new URL(`../public/${source}`, import.meta.url)).size > 0, source);
 }
 const published = new Set();
 viteConfig.plugins.find(({ name }) => name === "game-assets-only").generateBundle.call({
@@ -131,6 +134,7 @@ viteConfig.plugins.find(({ name }) => name === "game-assets-only").generateBundl
 });
 for (const file of [...requestedFiles, ...PLAYER_CREATURE_ASSETS]) assert.ok(published.has(file.slice(2)), file);
 assert.equal(published.size, BUILD_ASSET_PATHS.length);
+assert.ok([...published].every((path) => !path.endsWith(".anim.json")));
 assert.ok(published.has("assets/creatures/polvo/evo1-idle.webp"));
 assert.ok([...published].every((path) => !path.includes("WaterWorld_Evolution_")));
 const shadows = createActorShadows(world);

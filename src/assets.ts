@@ -21,6 +21,11 @@ export const GAME_ASSETS = {
 } as const;
 
 export const PLAYER_CREATURE_EVOLUTIONS = 10;
+export const CREATURE_ANIMATION_EXTENSION = ".anim.bin";
+
+export function getCreatureAnimationPath(stem: string) {
+  return stem + CREATURE_ANIMATION_EXTENSION;
+}
 
 export function getPlayerFallbackPath(creature: Creature) {
   return `${getRivalArtDirectory(creature)}/evo1-idle.webp`;
@@ -30,7 +35,7 @@ export const PLAYER_CREATURE_ASSETS = ANIMATED_PLAYER_WORLDS.flatMap((world) => 
   const directory = getRivalArtDirectory(WORLD_CREATURES[world][0]);
   return Array.from({ length: PLAYER_CREATURE_EVOLUTIONS }, (_, index) => {
     const stem = `${directory}/evo${index + 1}`;
-    return [`${stem}.anim.json`, `${stem}.json`, `${stem}.webp`];
+    return [getCreatureAnimationPath(stem), `${stem}.json`, `${stem}.webp`];
   }).flat();
 });
 
@@ -42,13 +47,13 @@ export const RIVAL_ART_ASSETS = [...new Set(ANIMATED_RIVAL_WORLDS.flatMap((world
   getRivalCast(world).flatMap((creature, index) =>
     getRivalArtStages(index).flatMap((stage) => {
       const stem = `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS[stage]}`;
-      return [`${stem}.anim.json`, `${stem}.json`, `${stem}.webp`];
+      return [getCreatureAnimationPath(stem), `${stem}.json`, `${stem}.webp`];
     }),
   ),
 ))].filter((path) => !PLAYER_CREATURE_ASSETS.includes(path));
 
 export const GUARD_CRAB_DIRECTORY = "./assets/creatures/caranguejo";
-export const GUARD_CRAB_ASSETS = [".webp", ".json", ".anim.json"].map(
+export const GUARD_CRAB_ASSETS = [".webp", ".json", CREATURE_ANIMATION_EXTENSION].map(
   (extension) => `${GUARD_CRAB_DIRECTORY}/evo1${extension}`,
 );
 

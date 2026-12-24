@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import {
   GAME_ASSETS,
+  CREATURE_ANIMATION_EXTENSION,
   GUARD_CRAB_ASSETS,
   PLAYER_CREATURE_ASSETS,
   RIVAL_ART_ASSETS,
@@ -12,6 +13,7 @@ import {
   GRASS_WORLD_SCENERY_ASSETS,
 } from './src/assets';
 import { WATER_SCENERY_MANIFEST, WATER_WORLD_ASSET_MANIFEST } from './src/levels/water/water-assets';
+import { packCreatureAnimation } from "./src/systems/creatures/creature-pack";
 
 export const BUILD_ASSET_PATHS = [...new Set([
   ...Object.values(GAME_ASSETS),
@@ -27,6 +29,20 @@ export const BUILD_ASSET_PATHS = [...new Set([
   ...WATER_SCENERY_MANIFEST.assets.map(({ path }) => path),
 ])];
 
+function isPackedAnimation(path: string) {
+  return path.endsWith(CREATURE_ANIMATION_EXTENSION);
+}
+
+function readGameAsset(path: string): Uint8Array {
+  const sourcePath = isPackedAnimation(path)
+    ? path.slice(0, -CREATURE_ANIMATION_EXTENSION.length) + ".anim.json"
+    : path;
+  const source = new URL(`./public/${sourcePath}`, import.meta.url);
+  return isPackedAnimation(path)
+    ? packCreatureAnimation(JSON.parse(readFileSync(source, "utf8")))
+    : readFileSync(source);
+}
+
 export default defineConfig({
   plugins: [{
     name: 'game-assets-only',
@@ -37,9 +53,28 @@ export default defineConfig({
         this.emitFile({
           type: 'asset',
           fileName: path.replace(/^\.\//, ''),
-          source: readFileSync(new URL(`./public/${path}`, import.meta.url)),
+          source: readGameAsset(path),
         });
       }
+    },
+  }, {
+    name: "packed-creature-animation-dev",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = request.url?.split("?")[0];
+        if (!path || !isPackedAnimation(path)
+          || !/^\/assets\/creatures\/[a-z0-9_-]+\/evo\d+$/.test(path.slice(0, -CREATURE_ANIMATION_EXTENSION.length))) {
+          return next();
+        }
+        try {
+          const bytes = readGameAsset(path.slice(1));
+          response.setHeader("Content-Type", "application/octet-stream");
+          response.end(bytes);
+        } catch (error) {
+          next(error);
+        }
+      });
     },
   }],
 });

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
+import { extname } from "node:path";
 import { Texture } from "pixi.js";
 import { decodeCreatureData } from "../src/systems/creatures/creature-data.ts";
 
 // Node needs the extension that the game's bundler infers.
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    const extensionless = /^\.\/creature-(data|pose)$/.test(specifier);
+    const extensionless = context.parentURL?.endsWith(".ts") && specifier.startsWith(".") && !extname(specifier);
     return nextResolve(extensionless ? `${specifier}.ts` : specifier, context);
   },
 });
