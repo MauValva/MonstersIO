@@ -1,5 +1,6 @@
 import { Matrix, Rectangle, RenderTexture, Texture, type Renderer } from "pixi.js";
-import { PLAYER_BEE_EVOLUTIONS } from "../../assets";
+import { PLAYER_CREATURE_EVOLUTIONS } from "../../assets";
+import type { Creature } from "../../config/world-creatures";
 import { CreatureView, type CreatureResource } from "../creatures/creature-view";
 
 function getArtFrame(renderer: Renderer, target: RenderTexture, resolution: number) {
@@ -17,7 +18,7 @@ function getArtFrame(renderer: Renderer, target: RenderTexture, resolution: numb
       bottom = Math.max(bottom, y);
     }
   }
-  if (right < left) throw new Error("The idle bee pose rendered empty");
+  if (right < left) throw new Error("The idle creature pose rendered empty");
   return new Rectangle(
     left / resolution,
     top / resolution,
@@ -32,9 +33,9 @@ function renderPose(renderer: Renderer, resource: CreatureResource): Texture {
   try {
     // CreatureView starts in idle at t = 0 with zero heading and turn.
     const bounds = view.container.getLocalBounds();
-    if (bounds.width <= 0 || bounds.height <= 0) throw new Error("The idle bee pose has no bounds");
+    if (bounds.width <= 0 || bounds.height <= 0) throw new Error("The idle creature pose has no bounds");
     const [atlasWidth, atlasHeight] = resource.data.atlasSize;
-    // The packed atlas and the assembled bee have different aspect ratios.
+    // The packed atlas and the assembled creature have different aspect ratios.
     // Spend the same pixel budget on the pose, not the atlas's individual axes.
     const pixelBudget = atlasWidth * atlasHeight;
     const scale = Math.sqrt(pixelBudget / (bounds.width * bounds.height));
@@ -62,48 +63,51 @@ function renderPose(renderer: Renderer, resource: CreatureResource): Texture {
   }
 }
 
-export function createPlayerBeePoses(
+export function createPlayerCreaturePoses(
   renderer: Renderer,
-  getResources: (evolutions: ReadonlySet<number>) => ReadonlyMap<number, Promise<CreatureResource | undefined>>,
+  getResources: (creature: Creature | undefined, evolutions: ReadonlySet<number>) =>
+    ReadonlyMap<number, Promise<CreatureResource | undefined>>,
   onReady: () => void,
 ) {
-  const poses = new Map<number, { texture?: Texture }>();
+  const poses = new Map<string, { texture?: Texture }>();
+  const key = (creature: Creature, evolution: number) => `${creature}/${evolution}`;
 
-  function prepare(evolution: number, resource: Promise<CreatureResource | undefined>) {
-    if (poses.has(evolution)) return;
+  function prepare(id: string, resource: Promise<CreatureResource | undefined>) {
+    if (poses.has(id)) return;
     const pose: { texture?: Texture } = {};
-    poses.set(evolution, pose);
+    poses.set(id, pose);
     void resource.then((loaded) => {
-      if (poses.get(evolution) !== pose) return;
+      if (poses.get(id) !== pose) return;
       if (!loaded) {
-        // Forget the failure so the next evolution change can load it again.
-        poses.delete(evolution);
+        poses.delete(id);
         return;
       }
       pose.texture = renderPose(renderer, loaded);
       onReady();
     }).catch((error: unknown) => {
-      console.error(`Failed to prepare idle bee evolution ${evolution}`, error);
+      console.error(`Failed to prepare idle creature ${id}`, error);
     });
   }
 
-  function retain(current?: number, target?: number) {
-    const retained = new Set<number>();
-    if (current !== undefined) {
-      retained.add(current);
-      if (current < PLAYER_BEE_EVOLUTIONS) retained.add(current + 1);
-      if (target !== undefined) {
-        retained.add(target - 1);
-        retained.add(target);
-      }
+  function retain(creature?: Creature, current?: number, target?: number) {
+    const evolutions = new Set<number>();
+    if (creature && current !== undefined) {
+      // A jump presents the two poses around its destination, not intermediate stages.
+      evolutions.add(target === undefined ? current : target - 1);
+      const next = target ?? current + 1;
+      if (next <= PLAYER_CREATURE_EVOLUTIONS) evolutions.add(next);
     }
-    for (const [evolution, pose] of poses) {
-      if (retained.has(evolution)) continue;
+    const retained = new Set(creature ? [...evolutions].map((evolution) => key(creature, evolution)) : []);
+    for (const [id, pose] of poses) {
+      if (retained.has(id)) continue;
       pose.texture?.destroy(true);
-      poses.delete(evolution);
+      poses.delete(id);
     }
-    for (const [evolution, resource] of getResources(retained)) prepare(evolution, resource);
+    const resources = getResources(creature, evolutions);
+    if (creature) {
+      for (const [evolution, resource] of resources) prepare(key(creature, evolution), resource);
+    }
   }
 
-  return { retain, get: (evolution: number) => poses.get(evolution)?.texture };
+  return { retain, get: (creature: Creature, evolution: number) => poses.get(key(creature, evolution))?.texture };
 }

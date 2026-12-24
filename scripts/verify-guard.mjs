@@ -30,6 +30,8 @@ const { createGuardSystem } = await import("../src/systems/enemies/guard-system.
 const { drawGuardCrab } = await import("../src/systems/enemies/guard-art.ts");
 const { createGuardViewFactory } = await import("../src/systems/enemies/guard-view.ts");
 const { decodeCreatureData } = await import("../src/systems/creatures/creature-data.ts");
+const { decodeCreatureAnimation } = await import("../src/systems/creatures/creature-pack.ts");
+const { getCreatureAnimationPath } = await import("../src/assets.ts");
 const { createEnemySystem } = await import("../src/systems/enemies/enemy-system.ts");
 const { default: viteConfig } = await import("../vite.config.ts");
 hooks.deregister();
@@ -684,11 +686,12 @@ for (const world of ["grass-world", "water-world"]) {
     emitFile: ({ fileName, source }) => published.set(fileName, source),
   });
   const stem = "assets/creatures/caranguejo/evo1";
-  for (const extension of [".webp", ".json", ".anim.json"]) {
+  for (const extension of [".webp", ".json"]) {
     const path = stem + extension;
     assert.deepEqual(published.get(path), readFileSync(new URL(`../public/${path}`, import.meta.url)));
   }
-  const data = decodeCreatureData(JSON.parse(published.get(stem + ".anim.json")));
+  assert.ok(!published.has(stem + ".anim.json"));
+  const data = await decodeCreatureAnimation(Uint8Array.from(published.get(getCreatureAnimationPath(stem))).buffer);
   assert.equal(data.size, 140);
   assert.equal(data.warn.loop, false);
   assert.equal(data.chase.loop, true);

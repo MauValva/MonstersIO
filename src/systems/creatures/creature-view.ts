@@ -1,6 +1,8 @@
 import { Assets, Container, Matrix, Mesh, MeshGeometry, Rectangle, Sprite, Texture } from "pixi.js";
-import { CREATURE_CHANNELS, decodeCreatureData, getCreatureClip } from "./creature-data";
+import { getCreatureAnimationPath } from "../../assets";
+import { CREATURE_CHANNELS, getCreatureClip } from "./creature-data";
 import type { CreatureClipName, CreatureData } from "./creature-data";
+import { decodeCreatureAnimation } from "./creature-pack";
 import { alignSpinForBlend, blendPose, buildMatrices, clampClipCycles, partAlpha, sampleChannels, sampleVertices } from "./creature-pose";
 
 const BLEND_SECONDS = 0.15;
@@ -13,21 +15,20 @@ export interface CreatureResource {
 
 type AtlasFrames = Record<string, { frame: { x: number; y: number; w: number; h: number } }>;
 
-async function readJson(url: string): Promise<unknown> {
+async function fetchAsset(url: string): Promise<Response> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Failed to load ${url}: HTTP ${response.status}`);
-  return response.json();
+  return response;
 }
 
 /** Pass the same loaded resource to every instance of this evolution. */
 export async function loadCreatureResource(directory: string, evolution: number): Promise<CreatureResource> {
   const stem = `${directory.replace(/\/$/, "")}/evo${evolution}`;
-  const [animation, manifest, atlas] = await Promise.all([
-    readJson(`${stem}.anim.json`),
-    readJson(`${stem}.json`),
+  const [data, manifest, atlas] = await Promise.all([
+    fetchAsset(getCreatureAnimationPath(stem)).then(async (response) => decodeCreatureAnimation(await response.arrayBuffer())),
+    fetchAsset(`${stem}.json`).then((response) => response.json()),
     Assets.load<Texture>(`${stem}.webp`),
   ]);
-  const data = decodeCreatureData(animation);
   const [width, height] = data.atlasSize;
   if (atlas.source.pixelWidth !== width || atlas.source.pixelHeight !== height) {
     throw new Error(`Unexpected atlas dimensions for ${stem}`);

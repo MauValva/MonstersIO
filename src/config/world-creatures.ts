@@ -8,6 +8,8 @@ export const ANIMATED_RIVAL_WORLDS = [
   "grass-world", "water-world",
 ] as const satisfies readonly CampaignWorld[];
 
+export const ANIMATED_PLAYER_WORLDS = ["grass-world", "water-world"] as const satisfies readonly CampaignWorld[];
+
 export const WORLD_CREATURES = {
   "grass-world": ["abelha", "leao", "rinoceronte"],
   "water-world": ["polvo", "axolote"],
@@ -17,6 +19,11 @@ export const WORLD_CREATURES = {
 } as const satisfies Record<CampaignWorld, readonly [string, string, ...string[]]>;
 
 export type Creature = (typeof WORLD_CREATURES)[CampaignWorld][number];
+
+export function getPlayerCreature(world: CampaignWorld | null): Creature | undefined {
+  if (!world || !ANIMATED_PLAYER_WORLDS.some((animated) => animated === world)) return;
+  return WORLD_CREATURES[world][0];
+}
 
 export const WORLD_ENEMY_CANDIDATES = {
   "grass-world": ["caranguejo"],

@@ -1,5 +1,6 @@
 import { Assets, type Application } from "pixi.js";
-import { decodeCreatureData } from "../systems/creatures/creature-data";
+import { getCreatureAnimationPath } from "../assets";
+import { decodeCreatureAnimation } from "../systems/creatures/creature-pack";
 import { CreatureView, loadCreatureResource } from "../systems/creatures/creature-view";
 
 const BENCHMARK = { maxCopies: 40, warmup: 60, samples: 300, width: 960, height: 640, dt: 1 / 60 };
@@ -16,7 +17,7 @@ export function readLoadCount(params: URLSearchParams): number | undefined {
 async function measureResource(bicho: string, evo: number) {
   const directory = `./assets/creatures/${bicho}`;
   const stem = `${directory}/evo${evo}`;
-  const animation = `${stem}.anim.json`;
+  const animation = getCreatureAnimationPath(stem);
   const started = performance.now();
   // Assets deduplicates the atlas request with the player's loader.
   const [resource, imageReady] = await Promise.all([
@@ -33,9 +34,9 @@ async function measureResource(bicho: string, evo: number) {
   // Replay only the decode, outside the critical path and without timing the second fetch.
   const response = await fetch(animation, { cache: "force-cache" });
   if (!response.ok) throw new Error(`Falha ao ler ${animation}: HTTP ${response.status}`);
-  const raw = await response.text();
+  const raw = await response.arrayBuffer();
   const decodeStarted = performance.now();
-  decodeCreatureData(JSON.parse(raw));
+  await decodeCreatureAnimation(raw);
   return { resource, loadMs, decodeMs: performance.now() - decodeStarted };
 }
 
@@ -99,6 +100,6 @@ export async function showLoad(app: Application, bicho: string, evo: number, cou
   };
   status.textContent = `${bicho} · evo ${evo} · ${count} cópias · CPU ms/quadro (média/p95): `
     + `update ${metrics.updateMeanMs}/${metrics.updateP95Ms} · render ${metrics.renderMeanMs}/${metrics.renderP95Ms} · `
-    + `carga (rede + imagem) ${metrics.loadMs} ms · decode de anim.json (repetição) ${metrics.decodeMs} ms`;
+    + `carga (rede + imagem) ${metrics.loadMs} ms · decode da animação (repetição) ${metrics.decodeMs} ms`;
   Object.assign(app.canvas.dataset, metrics);
 }

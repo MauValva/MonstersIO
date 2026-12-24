@@ -1,5 +1,5 @@
 import { getRivalArtStages } from "./config/rival-stages";
-import { ANIMATED_RIVAL_WORLDS, RIVAL_STAGE_EVOLUTIONS, type Creature } from "./config/world-creatures";
+import { ANIMATED_PLAYER_WORLDS, ANIMATED_RIVAL_WORLDS, RIVAL_STAGE_EVOLUTIONS, WORLD_CREATURES, type Creature } from "./config/world-creatures";
 import { getRivalCast } from "./systems/creatures/rival-cast";
 
 // Shared by the loader and production build: originals stay in public/assets.
@@ -15,18 +15,29 @@ export const ORIGINAL_ASSETS = {
 // Revert any derivative independently by deleting its override below.
 export const GAME_ASSETS = {
   ...ORIGINAL_ASSETS,
-  // Static idle bee shown until the animated bee is ready.
-  playerFallback: './assets/creatures/abelha/evo1-idle.webp',
+  playerFallback: getPlayerFallbackPath(WORLD_CREATURES["grass-world"][0]),
   upgradeBase: './assets/Optimized/UpgradeBase.webp',
   eggs: './assets/Optimized/spr_Eggs.webp',
 } as const;
 
-export const PLAYER_BEE_DIRECTORY = './assets/creatures/abelha';
-export const PLAYER_BEE_EVOLUTIONS = 10;
-export const PLAYER_BEE_ASSETS = Array.from({ length: PLAYER_BEE_EVOLUTIONS }, (_, index) => {
-  const stem = `${PLAYER_BEE_DIRECTORY}/evo${index + 1}`;
-  return [`${stem}.anim.json`, `${stem}.json`, `${stem}.webp`];
-}).flat();
+export const PLAYER_CREATURE_EVOLUTIONS = 10;
+export const CREATURE_ANIMATION_EXTENSION = ".anim.bin";
+
+export function getCreatureAnimationPath(stem: string) {
+  return stem + CREATURE_ANIMATION_EXTENSION;
+}
+
+export function getPlayerFallbackPath(creature: Creature) {
+  return `${getRivalArtDirectory(creature)}/evo1-idle.webp`;
+}
+
+export const PLAYER_CREATURE_ASSETS = ANIMATED_PLAYER_WORLDS.flatMap((world) => {
+  const directory = getRivalArtDirectory(WORLD_CREATURES[world][0]);
+  return Array.from({ length: PLAYER_CREATURE_EVOLUTIONS }, (_, index) => {
+    const stem = `${directory}/evo${index + 1}`;
+    return [getCreatureAnimationPath(stem), `${stem}.json`, `${stem}.webp`];
+  }).flat();
+});
 
 export function getRivalArtDirectory(creature: Creature) {
   return `./assets/creatures/${creature}`;
@@ -36,28 +47,15 @@ export const RIVAL_ART_ASSETS = [...new Set(ANIMATED_RIVAL_WORLDS.flatMap((world
   getRivalCast(world).flatMap((creature, index) =>
     getRivalArtStages(index).flatMap((stage) => {
       const stem = `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS[stage]}`;
-      return [`${stem}.anim.json`, `${stem}.json`, `${stem}.webp`];
+      return [getCreatureAnimationPath(stem), `${stem}.json`, `${stem}.webp`];
     }),
   ),
-))].filter((path) => !PLAYER_BEE_ASSETS.includes(path));
+))].filter((path) => !PLAYER_CREATURE_ASSETS.includes(path));
 
 export const GUARD_CRAB_DIRECTORY = "./assets/creatures/caranguejo";
-export const GUARD_CRAB_ASSETS = [".webp", ".json", ".anim.json"].map(
+export const GUARD_CRAB_ASSETS = [".webp", ".json", CREATURE_ANIMATION_EXTENSION].map(
   (extension) => `${GUARD_CRAB_DIRECTORY}/evo1${extension}`,
 );
-
-export const WATER_WORLD_EVOLUTION_ASSETS = [
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_01.webp',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_02.webp',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_03.webp',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_04.webp',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_05.webp',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_06.webp',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_07.webp',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_08.webp',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_09.webp',
-  './assets/Arts/Player/WaterWorld/WaterWorld_Evolution_10.webp',
-] as const;
 
 export const WATER_WORLD_RIVAL_ASSETS = {
   octopus: './assets/Arts/Environment/WaterWorld/Enemy_Octopus.webp',

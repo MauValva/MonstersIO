@@ -206,8 +206,14 @@ function coordinateRow(value: unknown, stride: number, path: string): unknown[] 
   return value;
 }
 
-function readMesh(value: unknown, stride: number, unit: number, path: string): CreatureMesh {
+type ReadPackedPositions = (value: unknown, stride: number, unit: number, path: string) => Float32Array | undefined;
+
+function readMesh(
+  value: unknown, stride: number, unit: number, path: string, readPacked?: ReadPackedPositions,
+): CreatureMesh {
   const data = object(value, path);
+  const packed = readPacked?.(data.xy, stride, unit, `${path}.xy`);
+  if (packed) return { xy: packed, stride, pose: indices(data.pose, packed.length / stride, `${path}.pose`) };
   const rows = list(data.xy, `${path}.xy`);
   const xy = new Float32Array(rows.length * stride);
   const totals = new Float64Array(stride);
@@ -236,7 +242,7 @@ function checkAlpha(channels: unknown, part: CreaturePart, path: string): void {
 
 function readClip(
   data: Record<string, unknown>, path: CreatureClipName,
-  parts: readonly CreaturePart[], unit: number,
+  parts: readonly CreaturePart[], unit: number, readPacked?: ReadPackedPositions,
 ): CreatureClip {
   const dur = positive(data.dur, `${path}.dur`);
   const loop = Object.hasOwn(data, "loop") ? data.loop : true;
@@ -252,7 +258,7 @@ function readClip(
       curves: readChannels(curves, part.name, `${path}.curves`, readCurve, undefined),
       spin: Object.hasOwn(spin, part.name) ? number(spin[part.name], `${path}.spin.${part.name}`) : 0,
       mesh: part.type === "mesh"
-        ? readMesh(mesh[part.name], part.uv.length, unit, `${path}.mesh.${part.name}`)
+        ? readMesh(mesh[part.name], part.uv.length, unit, `${path}.mesh.${part.name}`, readPacked)
         : undefined,
     })),
   };
@@ -272,8 +278,8 @@ function readTurn(value: unknown, parts: readonly CreaturePart[], unit: number):
   });
 }
 
-/** Decode once per asset and share the result across instances. Input is the parsed .anim.json. */
-export function decodeCreatureData(value: unknown): CreatureData {
+/** Decode once per asset and share the result across instances. */
+export function decodeCreatureData(value: unknown, readPacked?: ReadPackedPositions): CreatureData {
   const data = object(value, "animation");
   const atlasSize = tuple(data.atlasSize, 2, "atlasSize");
   if (atlasSize[0] <= 0 || atlasSize[1] <= 0) invalid("atlasSize", "positive on both axes");
@@ -282,7 +288,7 @@ export function decodeCreatureData(value: unknown): CreatureData {
   const walk = object(data.walk, "walk");
   const extra: Partial<Record<ExtraCreatureClip, CreatureClip>> = {};
   for (const name of EXTRA_CREATURE_CLIPS) {
-    if (Object.hasOwn(data, name)) extra[name] = readClip(object(data[name], name), name, parts, unit);
+    if (Object.hasOwn(data, name)) extra[name] = readClip(object(data[name], name), name, parts, unit, readPacked);
   }
   return {
     name: label(data.name, "name"),
@@ -294,9 +300,9 @@ export function decodeCreatureData(value: unknown): CreatureData {
     unit,
     parts,
     matrixOrder: getMatrixOrder(parts),
-    idle: readClip(object(data.idle, "idle"), "idle", parts, unit),
+    idle: readClip(object(data.idle, "idle"), "idle", parts, unit, readPacked),
     walk: {
-      ...readClip(walk, "walk", parts, unit),
+      ...readClip(walk, "walk", parts, unit, readPacked),
       speed: walk.speed === null ? null : number(walk.speed, "walk.speed"),
       rate: positive(walk.rate, "walk.rate"),
     },
