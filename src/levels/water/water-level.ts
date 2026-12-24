@@ -24,11 +24,8 @@ export const WATER_PORTAL_SIZE = { width: 340, height: 285 };
 
 export const WATER_WORLD: WorldData = {
   manifest: WATER_WORLD_ASSET_MANIFEST,
-  playerFallback: "waterWorldPlayerFallback",
   rivalVisuals: {
-    enemyFrames: ["waterWorldEnemyOctopus", "waterWorldEnemyShark"],
     enemyNestFrames: ["waterWorldEnemyNest01", "waterWorldEnemyNest02"],
-    preserveAspectRatio: true,
     nestSize: 265,
     hideCloud: true,
     cloudTextures: [null, "waterWorldEnemyCloud"],

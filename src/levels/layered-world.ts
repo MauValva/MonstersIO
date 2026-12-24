@@ -6,25 +6,19 @@ import type { WorldData } from "./level-types";
 import { createLayeredScenery, createSceneryLevel } from "./scenery-level";
 import { WATER_NEST_SIZE, WATER_PORTAL_SIZE, WATER_WORLD } from "./water/water-level";
 import { createWaterLayoutDesign } from "./water/water-level-design";
-import { getPlayerFallbackPath } from "../assets";
-import { WORLD_CREATURES } from "../config/world-creatures";
 import type { SceneAssetManifest } from "../assets/scene-asset-types";
 import type { LevelId } from "./level-types";
 
 export function createLayeredManifests(
   sceneId: LevelId, prefix: string, scenery: Record<string, string>, objects: Record<string, string>,
-  fallbacks: string[],
 ) {
   const sceneryId = (name: string) => prefix + "Scenery:" + name;
   const objectId = (name: string) => prefix + "Object:" + name;
-  const rivalFallbackId = (index: number) => prefix + "RivalFallback:" + index;
   const world: SceneAssetManifest = {
     sceneId,
     assets: [
       { id: prefix + "WorldPlayerNest", path: scenery.ninho, scope: "SCENE" },
       { id: prefix + "WorldPortal", path: scenery.portal, scope: "SCENE" },
-      { id: prefix + "WorldPlayerFallback", path: getPlayerFallbackPath(WORLD_CREATURES[sceneId][0]), scope: "SCENE" },
-      ...fallbacks.map((path, index) => ({ id: rivalFallbackId(index), path, scope: "SCENE" as const })),
       { id: prefix + "WorldEnemyNest01", path: objects["ninho-inimigo-1"], scope: "SCENE" },
       { id: prefix + "WorldEnemyNest02", path: objects["ninho-inimigo-2"], scope: "SCENE" },
     ],
@@ -38,7 +32,7 @@ export function createLayeredManifests(
         .map(([name, path]) => ({ id: objectId(name), path, scope: "SCENE" as const })),
     ],
   };
-  return { world, layers, sceneryId, objectId, rivalFallbackId };
+  return { world, layers, sceneryId, objectId };
 }
 
 type LayeredWorldOptions = {
@@ -55,17 +49,14 @@ type LayeredWorldOptions = {
 export function createLayeredWorld(
   { design, manifests, shadowColor, fallbackColor, hideout, last }: LayeredWorldOptions,
 ) {
-  const { world: manifest, layers, sceneryId, objectId, rivalFallbackId } = manifests;
+  const { world: manifest, layers, sceneryId, objectId } = manifests;
   const { worldId } = design;
   const prefix = worldId.split("-")[0] + "World";
   const shadow: FixedShadowStyle = { color: shadowColor, alpha: 0.5 };
   const data: WorldData = {
     manifest,
-    playerFallback: prefix + "PlayerFallback",
     rivalVisuals: {
-      enemyFrames: [0, 1].map(rivalFallbackId),
       enemyNestFrames: [prefix + "EnemyNest01", prefix + "EnemyNest02"],
-      preserveAspectRatio: true,
       nestSize: 265,
       hideCloud: true,
     },

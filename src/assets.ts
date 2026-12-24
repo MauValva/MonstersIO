@@ -15,7 +15,6 @@ export const ORIGINAL_ASSETS = {
 // Revert any derivative independently by deleting its override below.
 export const GAME_ASSETS = {
   ...ORIGINAL_ASSETS,
-  playerFallback: getPlayerFallbackPath(WORLD_CREATURES["grass-world"][0]),
   upgradeBase: './assets/Optimized/UpgradeBase.webp',
   eggs: './assets/Optimized/spr_Eggs.webp',
 } as const;
@@ -25,10 +24,6 @@ export const CREATURE_ANIMATION_EXTENSION = ".anim.bin";
 
 export function getCreatureAnimationPath(stem: string) {
   return stem + CREATURE_ANIMATION_EXTENSION;
-}
-
-export function getPlayerFallbackPath(creature: Creature) {
-  return `${getRivalArtDirectory(creature)}/evo1-idle.webp`;
 }
 
 export const SLIME_DIRECTORY = "./assets/creatures/slime";
@@ -47,15 +42,6 @@ export function getRivalArtDirectory(creature: Creature) {
   return `./assets/creatures/${creature}`;
 }
 
-const rivalFallbacks = (world: "desert-world" | "ice-world" | "lava-world") => getRivalCast(world).map((creature, index) =>
-  index === 0
-    ? `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS.hatchling}-idle.webp`
-    : getPlayerFallbackPath(creature));
-
-export const DESERT_WORLD_RIVAL_FALLBACKS = rivalFallbacks("desert-world");
-export const ICE_WORLD_RIVAL_FALLBACKS = rivalFallbacks("ice-world");
-export const LAVA_WORLD_RIVAL_FALLBACKS = rivalFallbacks("lava-world");
-
 const animatedRivalAssets = ANIMATED_RIVAL_WORLDS.flatMap((world) =>
   getRivalCast(world).flatMap((creature, index) =>
     getRivalArtStages(index).flatMap((stage) => {
@@ -64,7 +50,7 @@ const animatedRivalAssets = ANIMATED_RIVAL_WORLDS.flatMap((world) =>
     }),
   ),
 );
-export const RIVAL_ART_ASSETS = [...new Set([...animatedRivalAssets, ...DESERT_WORLD_RIVAL_FALLBACKS, ...ICE_WORLD_RIVAL_FALLBACKS, ...LAVA_WORLD_RIVAL_FALLBACKS])]
+export const RIVAL_ART_ASSETS = [...new Set(animatedRivalAssets)]
   .filter((path) => !PLAYER_CREATURE_ASSETS.includes(path));
 
 export const GUARD_CRAB_DIRECTORY = "./assets/creatures/caranguejo";
@@ -73,8 +59,6 @@ export const GUARD_CRAB_ASSETS = [".webp", ".json", CREATURE_ANIMATION_EXTENSION
 );
 
 export const WATER_WORLD_RIVAL_ASSETS = {
-  octopus: './assets/Arts/Environment/WaterWorld/Enemy_Octopus.webp',
-  shark: './assets/Arts/Environment/WaterWorld/Enemy_Shark.webp',
   cloud: './assets/Arts/Environment/WaterWorld/WaterCloud.webp',
 } as const;
 
@@ -85,8 +69,6 @@ export const GRASS_WORLD_PORTAL_ASSET =
 
 export const GRASS_WORLD_SCENE_ASSETS = {
   cloud: './assets/Arts/Environment/GrassWorld/GrassCloud.webp',
-  enemyBat: './assets/Arts/Environment/GrassWorld/Enemy_Bat.webp',
-  enemyRed: './assets/Arts/Environment/GrassWorld/Enemy_Red.webp',
 } as const;
 
 const sceneryAssets = <Name extends string>(folder: string, names: readonly Name[]) =>

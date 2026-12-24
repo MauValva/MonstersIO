@@ -18,11 +18,8 @@ export const DEFAULT_PLAYER_CLOUD = "grassWorldCloud";
 
 export const GRASS_WORLD: WorldData = {
   manifest: GRASS_WORLD_ASSET_MANIFEST,
-  playerFallback: "playerEvolutionTexture",
   rivalVisuals: {
-    enemyFrames: ["grassWorldEnemyRed", "grassWorldEnemyBat"],
     enemyNestFrames: ["grassWorldEnemyNest01", "grassWorldEnemyNest02"],
-    preserveAspectRatio: false,
     nestSize: 265,
     hideCloud: false,
   },

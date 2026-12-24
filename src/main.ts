@@ -2,7 +2,9 @@ import "./style.css";
 import { poki } from "./platform/poki";
 import { GAME_ASSETS, PLAYER_CREATURE_EVOLUTIONS, SLIME_DIRECTORY } from "./assets";
 import { createSceneAssetRegistry } from "./assets/scene-asset-registry";
-import { SHARED_ASSET_MANIFEST } from "./assets/shared-assets";
+import type { Creature } from "./config/world-creatures";
+import { createCreatureFallback } from "./systems/creatures/creature-fallback";
+import { creaturePoseId, SHARED_ASSET_MANIFEST } from "./assets/shared-assets";
 import { gridTextures } from "./art-textures";
 import { createUpgradeAssetLoader } from "./upgrade-assets";
 import { createLevelManager } from "./levels/level-manager";
@@ -184,25 +186,19 @@ async function bootstrap() {
     ...(initialWorldId === DEFAULT_ASSET_WORLD ? [] : [initialWorld.manifest]),
   ]);
   const playerCloudTexture = assetRegistry.get(DEFAULT_PLAYER_CLOUD);
-  function createPlayerFallback(image: Texture) {
-    // Each idle fallback is authored at 2x and displayed at the creature's 1x size.
-    image.source.resolution = 2;
-    return new Texture({
-      source: image.source,
-      frame: new Rectangle(0, 0, image.source.width, image.source.height),
-    });
-  }
-
-  const playerEvolutionTexture = createPlayerFallback(assetRegistry.get(defaultWorld.playerFallback));
-  const playerFallbacks = new Map<LevelId, Texture>([[DEFAULT_ASSET_WORLD, playerEvolutionTexture]]);
-  function getPlayerFallback() {
-    const { id } = getActiveLevel();
-    let texture = playerFallbacks.get(id);
+  const creatureFallbacks = new Map<Creature, Texture>();
+  function getCreatureFallback(creature: Creature) {
+    let texture = creatureFallbacks.get(creature);
     if (!texture) {
-      texture = createPlayerFallback(assetRegistry.get(getActiveWorld().playerFallback));
-      playerFallbacks.set(id, texture);
+      texture = createCreatureFallback(assetRegistry.get(creaturePoseId(creature)));
+      creatureFallbacks.set(creature, texture);
     }
     return texture;
+  }
+
+  function getPlayerFallback() {
+    const creature = selection.player(levelManager.activeId);
+    return creature ? getCreatureFallback(creature) : slimePose ?? Texture.EMPTY;
   }
 
   const eggTexture = assetRegistry.get("eggTexture");
@@ -257,7 +253,6 @@ async function bootstrap() {
     resources: {
       assets: assetRegistry,
       textures: {
-        playerEvolutionTexture,
         eggTexture,
         hudTexture,
         featuresTexture,
@@ -447,8 +442,8 @@ async function bootstrap() {
   portalActivationFx.visible = false;
   const basePreviewBody = new Graphics();
   const basePreviewEyes = new Graphics();
-  const basePreviewEvolution = new Sprite(playerEvolutionTexture);
-  const basePreviewEvolutionColor = new Sprite(playerEvolutionTexture);
+  const basePreviewEvolution = new Sprite(Texture.EMPTY);
+  const basePreviewEvolutionColor = new Sprite(Texture.EMPTY);
   const basePreviewFillMask = new Graphics();
   const questionMark = label("?", 52);
   questionMark.anchor.set(0.5);
@@ -2347,7 +2342,7 @@ async function bootstrap() {
     world,
     eggLayer,
     eggSystem,
-    enemyFrames: defaultWorld.rivalVisuals.enemyFrames.map(assetRegistry.get),
+    enemyFrames: [Texture.EMPTY],
     enemyNestFrames: defaultWorld.rivalVisuals.enemyNestFrames.map(assetRegistry.get),
     playerCloudTexture,
     label,
@@ -2417,10 +2412,11 @@ async function bootstrap() {
     },
     getRivalLayout: () => getActiveLevelDesign().rivals,
     getRivalVisuals: () => {
-      const { enemyFrames, enemyNestFrames, cloudTextures, ...style } = getActiveWorld().rivalVisuals;
+      const enemyFrames = levelManager.activeId ? selection.rivals(levelManager.activeId).map(getCreatureFallback) : [];
+      const { enemyNestFrames, cloudTextures, ...style } = getActiveWorld().rivalVisuals;
       return {
         ...style,
-        enemyFrames: enemyFrames.map(assetRegistry.get),
+        enemyFrames: enemyFrames.length ? enemyFrames : [Texture.EMPTY],
         enemyNestFrames: enemyNestFrames.map(assetRegistry.get),
         cloudTextures: cloudTextures?.map((id) => id === null ? null : assetRegistry.get(id)),
       };
@@ -3909,9 +3905,9 @@ async function bootstrap() {
   monsterLayoutContainer.addChild(monsterAnimationContainer);
   evolutionVfx.position.set(0, 18);
   const evolutionEnergyRing = new Graphics();
-  const previousEvolutionSprite = new Sprite(playerEvolutionTexture);
+  const previousEvolutionSprite = new Sprite(Texture.EMPTY);
   previousEvolutionSprite.anchor.set(0.5);
-  const nextEvolutionSprite = new Sprite(playerEvolutionTexture);
+  const nextEvolutionSprite = new Sprite(Texture.EMPTY);
   nextEvolutionSprite.anchor.set(0.5);
   nextEvolutionSprite.visible = false;
   const evolutionFlash = new Graphics();
@@ -5324,6 +5320,7 @@ async function bootstrap() {
     saveProgress();
     openCreatureMenu(app, menuResources, () => player.toGlobal({ x: 0, y: 0 }), (creature) => {
       if (!selection.choose(worldId, creature)) throw new Error("Invalid creature choice");
+      enemySystem.refreshVisuals();
       milestones.reach(`creature:${worldId}-${creature}`);
       saveProgress();
       menuResources = undefined;

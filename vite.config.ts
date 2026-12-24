@@ -12,7 +12,6 @@ import {
   DESERT_WORLD_SCENERY_ASSETS,
   ICE_WORLD_SCENERY_ASSETS,
   LAVA_WORLD_SCENERY_ASSETS,
-  getPlayerFallbackPath,
   GUARD_CRAB_ASSETS,
   PLAYER_CREATURE_ASSETS,
   RIVAL_ART_ASSETS,
@@ -22,7 +21,6 @@ import {
   GRASS_WORLD_SCENE_ASSETS,
   GRASS_WORLD_SCENERY_ASSETS,
 } from './src/assets';
-import { WORLD_CREATURES } from "./src/config/world-creatures";
 import { WATER_SCENERY_MANIFEST, WATER_WORLD_ASSET_MANIFEST } from './src/levels/water/water-assets';
 import { packCreatureAnimation } from "./src/systems/creatures/creature-pack";
 
@@ -46,9 +44,6 @@ export const BUILD_ASSET_PATHS = [...new Set([
   ...Object.values(DESERT_WORLD_OBJECT_ASSETS),
   ...Object.values(ICE_WORLD_OBJECT_ASSETS),
   ...Object.values(LAVA_WORLD_OBJECT_ASSETS),
-  getPlayerFallbackPath(WORLD_CREATURES["desert-world"][0]),
-  getPlayerFallbackPath(WORLD_CREATURES["ice-world"][0]),
-  getPlayerFallbackPath(WORLD_CREATURES["lava-world"][0]),
 ])];
 
 function isPackedAnimation(path: string) {

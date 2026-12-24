@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { registerHooks } from "node:module";
-import sharp from "sharp";
 import { extname } from "node:path";
-import { Container, DOMAdapter, Graphics, Sprite, Texture } from "pixi.js";
+import { TextureSource, Container, DOMAdapter, Graphics, Sprite, Texture } from "pixi.js";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -17,7 +16,7 @@ const { createPlayerCreature } = await import("../src/systems/player/player-crea
 const { createPlayerCreaturePoses } = await import("../src/systems/player/player-creature-pose.ts");
 const { createCreatureSelection } = await import("../src/game/creature-selection.ts");
 const { createRivalView } = await import("../src/systems/enemies/rival-view.ts");
-const { CREATURE_ANIMATION_EXTENSION, PLAYER_CREATURE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
+const { CREATURE_MENU_POSES, CREATURE_ANIMATION_EXTENSION, PLAYER_CREATURE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
 const { DESERT_WORLD } = await import("../src/levels/desert/desert-level.ts");
 const { ICE_WORLD } = await import("../src/levels/ice/ice-level.ts");
 const { LAVA_WORLD } = await import("../src/levels/lava/lava-level.ts");
@@ -163,44 +162,12 @@ assert.deepEqual(bear.requests.map(({ directory, evolution }) => [directory, evo
   [2, 5, 8].map((evolution) => ["./assets/creatures/urso-gelo", evolution]));
 const requestedFiles = [...lion.requests, ...rhino.requests, ...axolotl.requests, ...bee.requests, ...eagle.requests, ...octopus.requests, ...bat.requests, ...scorpion.requests, ...dragon.requests, ...bear.requests].flatMap(({ directory, evolution }) =>
   [CREATURE_ANIMATION_EXTENSION, ".json", ".webp"].map((ext) => `${directory}/evo${evolution}${ext}`));
-const fallbackById = new Map(DESERT_WORLD.manifest.assets.map(({ id, path }) => [id, path]));
-const rivalFallbacks = DESERT_WORLD.rivalVisuals.enemyFrames.map((id) => fallbackById.get(id));
-assert.deepEqual(rivalFallbacks, [
-  "./assets/creatures/aguia/evo2-idle.webp",
-  "./assets/creatures/polvo/evo1-idle.webp",
-]);
-assert.equal(fallbackById.get(DESERT_WORLD.playerFallback), "./assets/creatures/escorpiao/evo1-idle.webp");
-assert.equal(DESERT_WORLD.rivalVisuals.hideCloud, true);
-assert.equal(DESERT_WORLD.rivalVisuals.cloudTextures, undefined);
-const eagleStill = readFileSync(new URL("../public/" + rivalFallbacks[0], import.meta.url));
-assert.ok(eagleStill.includes(Buffer.from("VP8L")), "eagle fallback uses lossless WebP");
-assert.equal((await sharp(eagleStill).metadata()).hasAlpha, true);
-const iceById = new Map(ICE_WORLD.manifest.assets.map(({ id, path }) => [id, path]));
-const iceFallbacks = ICE_WORLD.rivalVisuals.enemyFrames.map((id) => iceById.get(id));
-assert.deepEqual(iceFallbacks, [
-  "./assets/creatures/morcego/evo2-idle.webp",
-  "./assets/creatures/escorpiao/evo1-idle.webp",
-]);
-assert.equal(iceById.get(ICE_WORLD.playerFallback), "./assets/creatures/urso-gelo/evo1-idle.webp");
-assert.equal(ICE_WORLD.rivalVisuals.hideCloud, true);
-assert.equal(ICE_WORLD.rivalVisuals.cloudTextures, undefined);
-const batStill = readFileSync(new URL("../public/" + iceFallbacks[0], import.meta.url));
-assert.ok(batStill.includes(Buffer.from("VP8L")), "bat fallback uses lossless WebP");
-assert.equal((await sharp(batStill).metadata()).hasAlpha, true);
-const lavaById = new Map(LAVA_WORLD.manifest.assets.map(({ id, path }) => [id, path]));
-const lavaFallbacks = LAVA_WORLD.rivalVisuals.enemyFrames.map((id) => lavaById.get(id));
-assert.equal(LAVA_WORLD.rivalVisuals.hideCloud, true);
-assert.equal(LAVA_WORLD.rivalVisuals.cloudTextures, undefined);
-assert.deepEqual(lavaFallbacks, [
-  "./assets/creatures/sapo-dragao/evo2-idle.webp",
-  "./assets/creatures/urso-gelo/evo1-idle.webp",
-]);
-assert.equal(lavaById.get(LAVA_WORLD.playerFallback), "./assets/creatures/vulcao/evo1-idle.webp");
-const dragonStill = readFileSync(new URL("../public/" + lavaFallbacks[0], import.meta.url));
-assert.ok(dragonStill.includes(Buffer.from("VP8L")), "dragon fallback uses lossless WebP");
-assert.equal((await sharp(dragonStill).metadata()).hasAlpha, true);
+for (const level of [DESERT_WORLD, ICE_WORLD, LAVA_WORLD]) {
+  assert.equal(level.rivalVisuals.hideCloud, true);
+  assert.equal(level.rivalVisuals.cloudTextures, undefined);
+}
 assert.deepEqual([...RIVAL_ART_ASSETS].sort(),
-  [...requestedFiles, ...rivalFallbacks, ...iceFallbacks, ...lavaFallbacks].filter((file) => !PLAYER_CREATURE_ASSETS.includes(file)).sort());
+  requestedFiles.filter((file) => !PLAYER_CREATURE_ASSETS.includes(file)).sort());
 for (const file of requestedFiles) {
   const source = file.endsWith(CREATURE_ANIMATION_EXTENSION)
     ? file.slice(0, -CREATURE_ANIMATION_EXTENSION.length) + ".anim.json"
@@ -217,11 +184,45 @@ viteConfig.plugins.find(({ name }) => name === "game-assets-only").generateBundl
 for (const file of [...requestedFiles, ...PLAYER_CREATURE_ASSETS]) assert.ok(published.has(file.slice(2)), file);
 assert.equal(published.size, BUILD_ASSET_PATHS.length);
 assert.ok([...published].every((path) => !path.endsWith(".anim.json")));
-assert.ok(published.has("assets/creatures/polvo/evo1-idle.webp"));
-assert.ok(published.has("assets/creatures/escorpiao/evo1-idle.webp"));
-assert.ok(published.has("assets/creatures/urso-gelo/evo1-idle.webp"));
-assert.ok(published.has("assets/creatures/morcego/evo2-idle.webp"));
-assert.ok(published.has("assets/creatures/aguia/evo2-idle.webp"));
+const { SHARED_ASSET_MANIFEST, creaturePoseId } = await import("../src/assets/shared-assets.ts");
+const menuPoses = Object.entries(CREATURE_MENU_POSES);
+assert.equal(menuPoses.length, 11);
+for (const [creature, path] of menuPoses) {
+  assert.ok(published.has(path.slice(2)), path);
+  assert.ok(SHARED_ASSET_MANIFEST.assets.some((asset) =>
+    asset.id === creaturePoseId(creature) && asset.path === path && asset.scope === "SHARED"));
+}
+assert.ok([...published].every((path) => !path.endsWith("-idle.webp")));
+
+const { createCreatureFallback } = await import("../src/systems/creatures/creature-fallback.ts");
+const source = new TextureSource({ width: 256, height: 128, resolution: 2 });
+const pose = new Texture({ source });
+const fallback = createCreatureFallback(pose);
+assert.equal(fallback.source, source);
+assert.deepEqual(fallback.frame, pose.frame);
+assert.equal(source.resolution, 2);
+assert.equal(fallback.width, 54);
+assert.equal(fallback.height, 27);
+
+const { createEnemySystem } = await import("../src/systems/enemies/enemy-system.ts");
+let frames = [Texture.EMPTY];
+const system = createEnemySystem({
+  world: new Container(),
+  playerCloudTexture: Texture.WHITE,
+  getPlayerEvolution: () => 1,
+  getRivals: selection.rivals,
+  getRivalVisuals: () => ({ enemyFrames: frames, enemyNestFrames: [Texture.WHITE] }),
+});
+const states = () => system.enemies.map(({ container, stage, collected }) =>
+  [container.x, container.y, stage, collected]);
+const before = states();
+frames = [fallback, pose];
+system.refreshVisuals();
+assert.deepEqual(states(), before);
+system.enemies.forEach(({ art }, index) => {
+  assert.equal(art.texture, frames[index]);
+  assert.equal(art.width / art.height, 2);
+});
 assert.ok([...published].every((path) => !path.includes("WaterWorld_Evolution_")));
 const shadows = createActorShadows(world);
 const lionShadow = lion.view.getShadow(0, 9);

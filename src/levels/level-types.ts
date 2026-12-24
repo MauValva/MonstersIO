@@ -14,11 +14,8 @@ type SpriteSize = { width: number; height: number };
 
 export type WorldData = {
   manifest: SceneAssetManifest;
-  playerFallback: string;
   rivalVisuals: {
-    enemyFrames: readonly string[];
     enemyNestFrames: readonly string[];
-    preserveAspectRatio: boolean;
     nestSize: number;
     hideCloud: boolean;
     cloudTextures?: readonly (string | null)[];
