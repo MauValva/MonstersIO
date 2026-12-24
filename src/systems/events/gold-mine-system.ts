@@ -61,13 +61,16 @@ type BurstParticle = {
 };
 
 export function createGoldMineSystem(deps: GoldMineDeps) {
-  const GOLD_MINE_VISUAL_SCALE = 2;
+  const { sizeFactor } = GOLD_MINE_CONFIG.visual;
   const visual = new Container();
   visual.position.set(GOLD_MINE_CONFIG.center.x, GOLD_MINE_CONFIG.center.y);
   visual.label = "gold-mine";
+  visual.scale.set(sizeFactor);
 
   const glow = new Graphics();
   const mineArt = new Sprite(Texture.EMPTY);
+  const burst = new Container();
+  burst.scale.set(sizeFactor);
   const burstFlash = new Graphics();
   const burstRing = new Graphics();
   const burstParticles: BurstParticle[] = [];
@@ -76,8 +79,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
   mineArt.anchor.set(0.5);
   const goldArt = new Sprite(Texture.EMPTY);
   goldArt.anchor.set(0.5);
-  /** Cancels the container scale, so the drawn art keeps its size in the world. */
-  const drawnArtScale = 1 / (IMAGE_SCALE * GOLD_MINE_VISUAL_SCALE);
+  const drawnArtScale = 1 / IMAGE_SCALE;
   mineArt.scale.set(drawnArtScale);
   goldArt.scale.set(drawnArtScale);
   visual.addChild(glow, mineArt, goldArt);
@@ -89,8 +91,8 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
   }
 
   setArt(null);
-  deps.layer.addChild(visual);
-  deps.layer.addChild(burstFlash, burstRing);
+  burst.addChild(burstFlash, burstRing);
+  deps.layer.addChild(visual, burst);
   burstFlash.visible = false;
   burstRing.visible = false;
 
@@ -197,8 +199,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
   function startFinalBurst() {
     burstActive = true;
     burstElapsed = 0;
-    burstFlash.position.set(visual.x, visual.y);
-    burstRing.position.set(visual.x, visual.y);
+    burst.position.copyFrom(visual.position);
     burstFlash.visible = true;
     burstRing.visible = true;
     for (let i = 0; i < 34; i += 1) {
@@ -207,8 +208,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
       const particle = new Graphics()
         .circle(0, 0, 5 + (i % 4) * 2)
         .fill(i % 3 === 0 ? 0xffffe0 : i % 2 === 0 ? 0xfff0a1 : 0xffc52f);
-      particle.position.set(visual.x, visual.y);
-      deps.layer.addChild(particle);
+      burst.addChild(particle);
       burstParticles.push({
         sprite: particle,
         vx: Math.cos(angle) * speed,
@@ -272,11 +272,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
         : 0;
     // Only the gold pulses: the stone rim stays still.
     goldArt.scale.set(drawnArtScale * pulse);
-    visual.scale.set(
-      state === "DESPAWNING"
-        ? GOLD_MINE_VISUAL_SCALE * (1 - despawnProgress * 0.88)
-        : GOLD_MINE_VISUAL_SCALE,
-    );
+    visual.scale.set(sizeFactor * (1 - despawnProgress * 0.88));
     visual.alpha =
       state === "RECHARGING"
         ? 0.48
@@ -284,10 +280,10 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
           ? 1 - despawnProgress
           : 1;
     glow.clear()
-      .circle(0, 0, GOLD_MINE_CONFIG.visual.baseRadius + heat * 28)
+      .circle(0, 0, GOLD_MINE_CONFIG.visual.baseRadius + heat * 56)
       .fill({ color: 0xffc83d, alpha: 0.07 + heat * 0.14 })
       .circle(0, 0, GOLD_MINE_CONFIG.visual.heatRadius * (0.78 + heat * 0.22))
-      .stroke({ color: 0xffe38a, alpha: 0.12 + heat * 0.24, width: 4 });
+      .stroke({ color: 0xffe38a, alpha: 0.12 + heat * 0.24, width: 8 });
   }
 
   function update(dt: number, time: number, playerPosition: Point) {
@@ -417,7 +413,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
     visual.position.set(position.x, position.y);
     visual.visible = true;
     visual.alpha = 1;
-    visual.scale.set(1);
+    visual.scale.set(sizeFactor);
     burstFlash.visible = false;
     burstRing.visible = false;
     resetRun();
@@ -436,7 +432,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
     resetRun();
     visual.visible = !GOLD_MINE_CONFIG.initiallyLocked;
     visual.alpha = 1;
-    visual.scale.set(1);
+    visual.scale.set(sizeFactor);
     setState(GOLD_MINE_CONFIG.initiallyLocked ? "LOCKED" : "READY");
   }
 
