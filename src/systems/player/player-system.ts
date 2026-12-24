@@ -37,9 +37,9 @@ const INITIAL_PLAYER_UPGRADES: Readonly<PlayerUpgrades> = {
 export type PlayerSystemDependencies = {
   world: Container;
   evolutionFrames: Texture[];
-  waterWorldEvolutionFrames?: Texture[];
+  waterWorldEvolutionFrames?: () => Texture[];
   cloudTexture: Texture;
-  waterWorldCloudTexture?: Texture;
+  waterWorldCloudTexture?: () => Texture;
   getStageIndex: () => number;
   getVisualScale?: () => number;
   getWaterWorldActive?: () => boolean;
@@ -60,9 +60,9 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
   playerCloud.height = 59 * CLOUD_SIZE_MULTIPLIER;
   const playerEvolution = new Sprite(deps.evolutionFrames[0]);
   playerEvolution.anchor.set(0.5);
-  playerEvolution.position.set(0, -10);
-  playerEvolution.width = 105;
-  playerEvolution.height = 135;
+  playerEvolution.position.set(0, 0);
+  playerEvolution.width = deps.evolutionFrames[0].width;
+  playerEvolution.height = deps.evolutionFrames[0].height;
   playerBody.visible = false;
   playerEyes.visible = false;
   const pickupIndicator = new Graphics();
@@ -148,8 +148,8 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     const stage = STAGES[Math.min(stageIndex, STAGES.length - 1)];
     const stageScale = deps.getVisualScale?.() ?? stage.scale;
     const waterWorldActive = deps.getWaterWorldActive?.() ?? false;
-    const evolutionFrames = waterWorldActive && deps.waterWorldEvolutionFrames?.length
-      ? deps.waterWorldEvolutionFrames
+    const evolutionFrames = waterWorldActive
+      ? deps.waterWorldEvolutionFrames?.() ?? deps.evolutionFrames
       : deps.evolutionFrames;
     const evolutionIndex = stageIndex;
     const isFourthEvolution = !waterWorldActive && stageIndex === 3;
@@ -200,18 +200,14 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
       playerEvolution.width =
         targetEvolutionHeight *
         (playerEvolution.texture.width / Math.max(1, playerEvolution.texture.height));
-    } else if (stageIndex === 5) {
-      playerEvolution.height = targetEvolutionHeight;
-      playerEvolution.width =
-        targetEvolutionHeight *
-        (playerEvolution.texture.width / Math.max(1, playerEvolution.texture.height));
     } else {
-      playerEvolution.width = 105 * stageScale * evolutionSizeMultiplier;
-      playerEvolution.height = targetEvolutionHeight;
+      // The static fallback already matches the animated bee's size and center.
+      playerEvolution.width = playerEvolution.texture.width;
+      playerEvolution.height = playerEvolution.texture.height;
     }
     const waterCloudEvolution = waterWorldActive && (stageIndex === 1 || stageIndex === 6);
     playerCloud.texture = waterCloudEvolution
-      ? deps.waterWorldCloudTexture ?? deps.cloudTexture
+      ? deps.waterWorldCloudTexture?.() ?? deps.cloudTexture
       : deps.cloudTexture;
     if (waterCloudEvolution && deps.waterWorldCloudTexture) {
       const cloudWidth = 118 * CLOUD_SIZE_MULTIPLIER * stageScale * WATER_WORLD_CLOUD_SCALE;
@@ -242,7 +238,9 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     );
     playerEvolution.position.set(
       0,
-      (legacyCloudVisible ? PLAYER_WITH_CLOUD_Y : PLAYER_WITHOUT_CLOUD_Y) * stageScale + evolutionVerticalOffset,
+      waterWorldActive
+        ? (legacyCloudVisible ? PLAYER_WITH_CLOUD_Y : PLAYER_WITHOUT_CLOUD_Y) * stageScale + evolutionVerticalOffset
+        : 0,
     );
     playerBody
       .clear()
@@ -353,11 +351,16 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
         ? WATER_WORLD_SEVENTH_EVOLUTION_CLOUD_Y_OFFSET
         : evolutionVerticalOffset;
     const idleFloat = !moving && !evolving ? Math.sin(time * 3.2) * 5 : 0;
-    playerEvolution.y =
-      (playerCloud.visible ? PLAYER_WITH_CLOUD_Y : PLAYER_WITHOUT_CLOUD_Y) *
-        stageScale +
-      evolutionVerticalOffset +
-      idleFloat;
+    if (waterWorldActive) {
+      playerEvolution.y =
+        (playerCloud.visible ? PLAYER_WITH_CLOUD_Y : PLAYER_WITHOUT_CLOUD_Y) *
+          stageScale +
+        evolutionVerticalOffset +
+        idleFloat;
+    } else {
+      // The grass fallback stays at the animated bee's center.
+      playerEvolution.y = 0;
+    }
     playerCloud.y =
       (playerCloud.visible ? PLAYER_CLOUD_Y : 52) * stageScale +
       cloudVerticalOffset +
@@ -377,6 +380,7 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     getVisualGroundGlobalPosition,
     getPosedShadow,
     getBeeResources: bee?.getResources,
+    whenBeeReady: bee?.whenReady,
     updatePickupRangeIndicator,
     pulsePickupRangeIndicator,
     resetForNewWorld,

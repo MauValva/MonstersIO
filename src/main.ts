@@ -56,6 +56,7 @@ import {
   EGG_SPAWN_CONFIG,
   EGG_PICKUP_FEEDBACK,
   GOLD_MINE_CONFIG,
+  GRASS_PLAYER_BEE_LOAD_TIMEOUT_MS,
   FUGITIVE_EGG_CONFIG,
   FUGITIVE_RAINBOW_COLORS,
   NEAR_LEVEL_UP_OPPORTUNITY,
@@ -183,11 +184,14 @@ async function bootstrap() {
     return text;
   }
 
+  const savedGame = loadGameSave();
   const assetRegistry = createSceneAssetRegistry();
+  const waterManifestLoad = { pending: false, retryAfter: 0 };
   await assetRegistry.loadManifests([
     SHARED_ASSET_MANIFEST,
     GRASS_WORLD_ASSET_MANIFEST,
-    WATER_WORLD_ASSET_MANIFEST,
+    ...(savedGame?.activeWorld === "water-world" || (!savedGame && START_IN_WATER_WORLD)
+      ? [WATER_WORLD_ASSET_MANIFEST] : []),
   ]);
   const grassWorldPlayerNestTexture = assetRegistry.get("grassWorldPlayerNest");
   const grassWorldPortalTexture = assetRegistry.get("grassWorldPortal");
@@ -196,27 +200,35 @@ async function bootstrap() {
   const grassWorldEnemyNest01Texture = assetRegistry.get("grassWorldEnemyNest01");
   const grassWorldEnemyNest02Texture = assetRegistry.get("grassWorldEnemyNest02");
   const grassWorldCloudTexture = assetRegistry.get("grassWorldCloud");
-  const waterWorldPlayerNestTexture = assetRegistry.get("waterWorldPlayerNest");
-  const waterWorldPortalTexture = assetRegistry.get("waterWorldPortal");
-  const playerEvolutionTexture = assetRegistry.get("playerEvolutionTexture");
+  const playerEvolutionImage = assetRegistry.get("playerEvolutionTexture");
+  // The fallback WebP is authored at 2x for the animated bee's 1x bounds.
+  playerEvolutionImage.source.resolution = 2;
+  const playerEvolutionTexture = new Texture({
+    source: playerEvolutionImage.source,
+    frame: new Rectangle(
+      0,
+      0,
+      playerEvolutionImage.source.width,
+      playerEvolutionImage.source.height,
+    ),
+  });
   const eggTexture = assetRegistry.get("eggTexture");
   const hudTexture = assetRegistry.get("hudTexture");
   const featuresTexture = assetRegistry.get("featuresTexture");
   const evolutionUiTexture = assetRegistry.get("evolutionUiTexture");
-  const waterWorldEvolutionTextures = Array.from(
+  const getWaterWorldEvolutionTextures = () => Array.from(
     { length: WATER_WORLD_EVOLUTION_ASSETS.length },
     (_, index) => assetRegistry.get(`waterWorldEvolution${String(index + 1).padStart(2, "0")}`),
   );
-  const waterWorldEnemyFrames = [
+  const getWaterWorldEnemyFrames = () => [
     assetRegistry.get("waterWorldEnemyOctopus"),
     assetRegistry.get("waterWorldEnemyShark"),
   ];
-  const waterWorldEnemyNestFrames = [
+  const getWaterWorldEnemyNestFrames = () => [
     assetRegistry.get("waterWorldEnemyNest01"),
     assetRegistry.get("waterWorldEnemyNest02"),
   ];
-  const waterWorldEnemyCloudTexture = assetRegistry.get("waterWorldEnemyCloud");
-  const savedGame = loadGameSave();
+  const getWaterWorldEnemyCloudTexture = () => assetRegistry.get("waterWorldEnemyCloud");
   const restoredWorld = savedGame ? normalizeWorldSave(savedGame.worlds[savedGame.activeWorld]) : null;
   const milestones = createMilestoneTracker(
     savedGame?.milestones ??
@@ -240,7 +252,6 @@ async function bootstrap() {
     resources: {
       assets: assetRegistry,
       textures: {
-        waterWorldPlayerNestTexture,
         playerEvolutionTexture,
         eggTexture,
         hudTexture,
@@ -250,56 +261,16 @@ async function bootstrap() {
     },
   };
   const grassLevel = createGrassWorldLevel(sceneContext, assetRegistry);
-  const evolutionColumns = 5;
-  const evolutionRows = 2;
-    // Keep linear texture filtering from sampling the neighboring evolution
-    // sprites at the atlas borders, with per-frame adjustments for the
-    // asymmetric wings in the updated spritesheet.
-  const evolutionFramePadding = 8;
-  const evolutionFrameWidth = playerEvolutionTexture.width / evolutionColumns;
-  const evolutionFrameHeight = playerEvolutionTexture.height / evolutionRows;
-  const evolutionArtTopFractions = [
-    0.635, 0.459, 0.343, 0.25, 0.317, 0.33, 0.189, 0.348, 0.124, 0.061,
-  ];
-  const evolutionArtBottomFractions = [
+  // Bottom fraction of the nest preview box where each stage's feet sit.
+  const grassPreviewGroundFractions = [
     0.004, 0.007, 0, 0.004, 0.022, 0.007, 0.007, 0, 0.015, 0.002,
   ];
-  const playerEvolutionFrames = Array.from({ length: 10 }, (_, index) => {
-    const column = index % evolutionColumns;
-    const row = Math.floor(index / evolutionColumns);
-    // Level 7 needs less room on the left and more on the right. Level 8 has
-    // the opposite neighboring-art issue, while level 9 needs a slightly
-    // tighter crop on both sides.
-    const framePaddingLeft =
-      index === 6
-        ? 8
-        : index === 7
-          ? 80
-          : index === 8
-            ? 16
-            : index === 3 || index === 4
-          ? 0
-          : evolutionFramePadding;
-    const framePaddingRight =
-      index === 6
-        ? -80
-        : index === 7
-          ? -14
-          : index === 8
-            ? 4
-            : index >= 5
-              ? -8
-              : evolutionFramePadding;
-    return new Texture({
-      source: playerEvolutionTexture.source,
-      frame: new Rectangle(
-        column * evolutionFrameWidth + framePaddingLeft,
-        row * evolutionFrameHeight + evolutionFramePadding,
-        evolutionFrameWidth - framePaddingLeft - framePaddingRight,
-        evolutionFrameHeight - evolutionFramePadding * 2,
-      ),
-    });
-  });
+  // The static fallback fills all ten grass evolution slots until the
+  // animated bee is ready, and stays if it fails to load.
+  const playerEvolutionFrames = Array.from(
+    { length: 10 },
+    () => playerEvolutionTexture,
+  );
   // These markers sit halfway along the route from the player's Nest toward
   // the rival Nests. They are introduced together with the upgrade station.
   const eggMineMarkers = new Container();
@@ -409,7 +380,7 @@ async function bootstrap() {
     // Hand pointer used by the upgrade tutorial.
     tutorialHand: hudFrame(258, 180, 95, 115),
   };
-  // UI_Evolution.png is an atlas containing the banner, the central VFX and
+  // UI_Evolution.webp is an atlas containing the banner, the central VFX and
   // the level plate. Keep the crops here so the overlay can compose them
   // independently around the monster while preserving the supplied artwork.
   const evolutionUiFrame = (
@@ -437,7 +408,7 @@ async function bootstrap() {
     eggColumns,
     eggRows,
   );
-  // Features.png is a compact art sheet for the special eggs, the Egg Mine
+  // Features.webp is a compact art sheet for the special eggs, the Egg Mine
   // indicator and the gold-egg upgrade object.
   // Keep each crop in one place so gameplay systems only receive the visual
   // that belongs to their placeholder.
@@ -611,15 +582,15 @@ async function bootstrap() {
   const powerUpManager = createPowerUpManager();
   const getWaterWorldEvolutionNumber = () =>
     Math.min(
-      waterWorldEvolutionTextures.length,
+      WATER_WORLD_EVOLUTION_ASSETS.length,
       Math.max(1, progression.localEvolutionLevel + 1),
     );
   const playerSystem = createPlayerSystem({
     world,
     evolutionFrames: playerEvolutionFrames,
-    waterWorldEvolutionFrames: waterWorldEvolutionTextures,
+    waterWorldEvolutionFrames: getWaterWorldEvolutionTextures,
     cloudTexture: grassWorldCloudTexture,
-    waterWorldCloudTexture: waterWorldEnemyCloudTexture,
+    waterWorldCloudTexture: getWaterWorldEnemyCloudTexture,
     getStageIndex: () => progression.stageIndex,
     getVisualScale: () => progression.visualScale,
     getWaterWorldActive: () => levelManager.activeId === "water-world",
@@ -996,7 +967,9 @@ async function bootstrap() {
   } | null = null;
   let evolutionDelayRemaining = 0;
   let pendingEvolutionIndex: number | null = null;
-  let pendingPortalTransition = false;
+  let pendingPortalTransition = restoredWorld?.progressionState === "TRANSITIONING" ||
+    restoredWorld?.progressionState === "PORTAL_COMPLETED";
+  if (pendingPortalTransition) progression.beginTransition();
   let campaignWorldTransitionActivated = false;
   let depositingEggs: Container[] = [];
   let depositEggOrigins: Point[] = [];
@@ -2459,12 +2432,12 @@ async function bootstrap() {
     getRivalVisuals: () =>
       levelManager.activeId === "water-world"
         ? {
-            enemyFrames: waterWorldEnemyFrames,
-            enemyNestFrames: waterWorldEnemyNestFrames,
+            enemyFrames: getWaterWorldEnemyFrames(),
+            enemyNestFrames: getWaterWorldEnemyNestFrames(),
             preserveAspectRatio: true,
             nestSize: 265,
             hideCloud: true,
-            cloudTextures: [null, waterWorldEnemyCloudTexture],
+            cloudTextures: [null, getWaterWorldEnemyCloudTexture()],
           }
         : {
             enemyFrames,
@@ -2490,7 +2463,7 @@ async function bootstrap() {
   function updateActorShadows() {
     const { first, last } = SHADOW_DROP.creature;
     const evolutionCount = levelManager.activeId === waterLevel.id
-      ? waterWorldEvolutionTextures.length : playerEvolutionFrames.length;
+      ? WATER_WORLD_EVOLUTION_ASSETS.length : playerEvolutionFrames.length;
     const playerDrop =
       first + (last - first) * Math.min(1, progression.stageIndex / (evolutionCount - 1));
     const eggSprites = eggSystem.eggs
@@ -2621,7 +2594,7 @@ async function bootstrap() {
     const waterWorldActive = levelManager.activeId === "water-world";
     const grassWorldActive = levelManager.activeId === "grass-world";
     const isPortalPreview = !waterWorldActive && progression.isPortalActive;
-    if (isPortalPreview) waterLevel.preloadScenery();
+    if (isPortalPreview) preloadWaterWorld();
     const nextIndex = isPortalPreview
       ? stages.length
       : Math.min(progression.stageIndex + 1, stages.length - 1);
@@ -2632,7 +2605,7 @@ async function bootstrap() {
         }
       : stages[nextIndex];
     const previewFrameIndex = waterWorldActive
-      ? Math.min(nextIndex, waterWorldEvolutionTextures.length - 1)
+      ? Math.min(nextIndex, WATER_WORLD_EVOLUTION_ASSETS.length - 1)
       : Math.min(nextIndex, playerEvolutionFrames.length - 1);
     nestSprite.visible = !isPortalPreview;
     const beePose = grassWorldActive && !isPortalPreview && nextIndex > progression.stageIndex
@@ -2641,7 +2614,7 @@ async function bootstrap() {
     const previewTexture = beePose ?? (isPortalPreview
       ? grassWorldPortalTexture
       : waterWorldActive
-        ? waterWorldEvolutionTextures[previewFrameIndex]
+        ? getWaterWorldEvolutionTextures()[previewFrameIndex]
         : playerEvolutionFrames[previewFrameIndex]);
     const nestEvolutionVerticalOffset =
       waterWorldActive && previewFrameIndex === 1
@@ -2712,8 +2685,6 @@ async function bootstrap() {
         : waterWorldActive && previewFrameIndex === 2
           ? 0.85
           : 1;
-    const preserveGrassEvolutionAspect =
-      !waterWorldActive && !isPortalPreview && previewFrameIndex === 5;
     const targetPreviewWidth =
       isPortalPreview
         ? GRASS_PORTAL_WIDTH
@@ -2722,21 +2693,18 @@ async function bootstrap() {
       isPortalPreview
         ? GRASS_PORTAL_WIDTH * (previewTexture.height / previewTexture.width)
         : 226 * nextStage.scale * nestMonsterScale * waterPreviewEvolutionScale;
-    const frameArtIndex = Math.min(nextIndex, evolutionArtTopFractions.length - 1);
-    if (beePose) {
+    if (grassWorldActive && !isPortalPreview) {
+      const groundIndex = Math.min(nextIndex, grassPreviewGroundFractions.length - 1);
       const groundY = basePreviewEvolution.y +
-        targetPreviewHeight * (0.5 - evolutionArtBottomFractions[frameArtIndex]);
-      basePreviewEvolution.width = beePose.width;
-      basePreviewEvolution.height = beePose.height;
-      basePreviewEvolution.position.set(0, groundY - beePose.height / 2);
+        targetPreviewHeight * (0.5 - grassPreviewGroundFractions[groundIndex]);
+      basePreviewEvolution.width = previewTexture.width;
+      basePreviewEvolution.height = previewTexture.height;
+      basePreviewEvolution.position.set(0, groundY - previewTexture.height / 2);
       basePreviewEvolutionColor.position.copyFrom(basePreviewEvolution.position);
-    } else if (preserveGrassEvolutionAspect || (waterWorldActive && !isPortalPreview)) {
+    } else if (waterWorldActive && !isPortalPreview) {
       const textureAspect = previewTexture.width / Math.max(1, previewTexture.height);
       const boxAspect = targetPreviewWidth / targetPreviewHeight;
-      if (preserveGrassEvolutionAspect) {
-        basePreviewEvolution.height = targetPreviewHeight;
-        basePreviewEvolution.width = targetPreviewHeight * textureAspect;
-      } else if (textureAspect >= boxAspect) {
+      if (textureAspect >= boxAspect) {
         basePreviewEvolution.width = targetPreviewWidth;
         basePreviewEvolution.height = targetPreviewWidth / textureAspect;
       } else {
@@ -2764,18 +2732,8 @@ async function bootstrap() {
     const previewWidth = basePreviewEvolutionColor.width;
     const previewHeight = basePreviewEvolutionColor.height;
     const previewX = basePreviewEvolutionColor.x - previewWidth / 2;
-    // Os frames têm transparência acima do monstrinho; o preenchimento
-    // considera apenas a área útil da arte, alinhada pelos pés.
-    const previewArtTop = beePose || isPortalPreview
-      ? basePreviewEvolutionColor.y - previewHeight / 2
-      : waterWorldActive
-        ? basePreviewEvolutionColor.y - previewHeight / 2
-        : basePreviewEvolutionColor.y - previewHeight / 2 + previewHeight * evolutionArtTopFractions[frameArtIndex];
-    const previewArtBottom = beePose || isPortalPreview
-      ? basePreviewEvolutionColor.y + previewHeight / 2
-      : waterWorldActive
-        ? basePreviewEvolutionColor.y + previewHeight / 2
-        : basePreviewEvolutionColor.y + previewHeight / 2 - previewHeight * evolutionArtBottomFractions[frameArtIndex];
+    const previewArtTop = basePreviewEvolutionColor.y - previewHeight / 2;
+    const previewArtBottom = basePreviewEvolutionColor.y + previewHeight / 2;
     const previewArtHeight = previewArtBottom - previewArtTop;
     basePreviewFillMask
       .clear()
@@ -3955,6 +3913,15 @@ async function bootstrap() {
     updateKeyboardInput();
   });
 
+  // Let the saved evolution's animated bee load before opening, so the
+  // static fallback never flashes; a failure or stall opens with it.
+  const beeLoaded = playerSystem.whenBeeReady?.() ?? Promise.resolve();
+  await Promise.race([
+    beeLoaded,
+    new Promise<void>((resolve) => {
+      window.setTimeout(resolve, GRASS_PLAYER_BEE_LOAD_TIMEOUT_MS);
+    }),
+  ]);
   await pokiReady;
   poki.loadingFinished();
 
@@ -4493,15 +4460,15 @@ async function bootstrap() {
     const isPortal = index === localEvolutionCount;
     const waterEvolutionIndex = Math.min(
       Math.max(0, index),
-      waterWorldEvolutionTextures.length - 1,
+      WATER_WORLD_EVOLUTION_ASSETS.length - 1,
     );
     const beePose = useBee ? getEvolutionBeePose(index) : undefined;
     sprite.texture = beePose ?? (isPortal
       ? waterWorldActive
-        ? waterWorldPortalTexture
+        ? assetRegistry.get("waterWorldPortal")
         : grassWorldPortalTexture
       : waterWorldActive
-        ? waterWorldEvolutionTextures[waterEvolutionIndex]
+        ? getWaterWorldEvolutionTextures()[waterEvolutionIndex]
         : playerEvolutionFrames[Math.min(index, playerEvolutionFrames.length - 1)]);
     sprite.scale.set(1);
     if (isPortal && waterWorldActive) sprite.setSize(WATER_PORTAL_SIZE.width, WATER_PORTAL_SIZE.height);
@@ -4631,6 +4598,19 @@ async function bootstrap() {
     }
   }
 
+  function preloadWaterWorld() {
+    if (assetRegistry.isLoaded(WATER_WORLD_ASSET_MANIFEST) ||
+        waterManifestLoad.pending || performance.now() < waterManifestLoad.retryAfter) return;
+    waterLevel.preloadScenery();
+    waterManifestLoad.pending = true;
+    assetRegistry.loadManifest(WATER_WORLD_ASSET_MANIFEST).catch((error: unknown) => {
+      console.error("Water world preload failed; will retry", error);
+      waterManifestLoad.retryAfter = performance.now() + 1000;
+    }).finally(() => {
+      waterManifestLoad.pending = false;
+    });
+  }
+
   function startWaterWorldTransition() {
     if (
       evolving ||
@@ -4639,7 +4619,8 @@ async function bootstrap() {
       return false;
     }
     progression.beginTransition();
-    startEvolutionFeedback(progression.stages.length);
+    pendingPortalTransition = true;
+    evolutionDelayRemaining = 0;
     return true;
   }
 
@@ -5250,7 +5231,7 @@ async function bootstrap() {
     activeLevelDesignId = design.worldId;
     if (levelManager.active) worldObjects.enter(levelManager.active);
     const inWaterWorld = design.worldId === "water-world";
-    nestSprite.texture = inWaterWorld ? waterWorldPlayerNestTexture : grassWorldPlayerNestTexture;
+    nestSprite.texture = inWaterWorld ? assetRegistry.get("waterWorldPlayerNest") : grassWorldPlayerNestTexture;
     if (inWaterWorld) {
       nestSprite.setSize(WATER_NEST_SIZE.width, WATER_NEST_SIZE.height);
       waterWorldCounter.text = `${getWaterWorldEvolutionNumber()}/10`;
@@ -5347,7 +5328,8 @@ async function bootstrap() {
           delivered: progression.delivered,
           globalDelivered: progression.globalDelivered,
           stageIndex: progression.stageIndex,
-          progressionState: progression.state,
+          progressionState: evolving && campaignWorldTransitionActivated && progression.state === "TRANSITIONING"
+            ? "EVOLVING" : progression.state,
           player: { x: player.x, y: player.y },
           carried,
           playerCollected,
@@ -5956,7 +5938,7 @@ async function bootstrap() {
       updateUI();
     }
     if (
-      !depositing &&
+      !depositing && progression.state !== "TRANSITIONING" &&
       distance(player.position, base.position) < getActiveLevelDesign().nest.interactionRadius &&
       carried > 0
     ) {
@@ -6093,7 +6075,11 @@ async function bootstrap() {
     }
     if (!depositing && pendingPortalTransition) {
       evolutionDelayRemaining -= dt;
-      if (evolutionDelayRemaining <= 0) {
+      const nextWorld = campaignManager.getNextWorldId();
+      const waitingForWater = nextWorld === "water-world" &&
+        !assetRegistry.isLoaded(WATER_WORLD_ASSET_MANIFEST);
+      if (waitingForWater) preloadWaterWorld();
+      if (evolutionDelayRemaining <= 0 && !waitingForWater) {
         pendingPortalTransition = false;
         startEvolutionFeedback(progression.stages.length);
       }

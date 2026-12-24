@@ -684,7 +684,7 @@ for (const world of ["grass-world", "water-world"]) {
     emitFile: ({ fileName, source }) => published.set(fileName, source),
   });
   const stem = "assets/creatures/caranguejo/evo1";
-  for (const extension of [".png", ".json", ".anim.json"]) {
+  for (const extension of [".webp", ".json", ".anim.json"]) {
     const path = stem + extension;
     assert.deepEqual(published.get(path), readFileSync(new URL(`../public/${path}`, import.meta.url)));
   }

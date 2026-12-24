@@ -114,7 +114,7 @@ assert.deepEqual(axolotl.requests.map(({ directory, evolution }) => [directory, 
 assert.deepEqual(bee.requests.map(({ directory, evolution }) => [directory, evolution]),
   [2, 5, 8].map((evolution) => ["./assets/creatures/abelha", evolution]));
 const requestedFiles = [...lion.requests, ...rhino.requests, ...axolotl.requests, ...bee.requests].flatMap(({ directory, evolution }) =>
-  ["anim.json", "json", "png"].map((ext) => `${directory}/evo${evolution}.${ext}`));
+  ["anim.json", "json", "webp"].map((ext) => `${directory}/evo${evolution}.${ext}`));
 assert.deepEqual([...RIVAL_ART_ASSETS].sort(), requestedFiles.filter((file) => !PLAYER_BEE_ASSETS.includes(file)).sort());
 for (const file of requestedFiles) {
   assert.ok(statSync(new URL(`../public/${file}`, import.meta.url)).size > 0, file);
