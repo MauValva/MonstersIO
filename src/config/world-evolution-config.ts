@@ -35,6 +35,13 @@ const waterStages = Object.freeze(
   })),
 );
 
+const desertStages = Object.freeze(waterStages.map((stage, index) => ({
+  ...stage,
+  name: `Desert World ${index + 1}`,
+})));
+// Both worlds reach evolution 10 at 194 eggs and complete at 230.
+const WATER_AND_DESERT_PORTAL_EGGS = 230;
+
 export const WORLD_EVOLUTION_CONFIGS: Readonly<
   Record<LevelId, WorldEvolutionConfig>
 > = {
@@ -47,9 +54,12 @@ export const WORLD_EVOLUTION_CONFIGS: Readonly<
   "water-world": {
     worldId: "water-world",
     stages: waterStages,
-    // Water World completes at 230 local delivered eggs. Evolution 10 is
-    // reached earlier at 194 and remains the final local form.
-    portalEggRequirement: 230,
+    portalEggRequirement: WATER_AND_DESERT_PORTAL_EGGS,
+  },
+  "desert-world": {
+    worldId: "desert-world",
+    stages: desertStages,
+    portalEggRequirement: WATER_AND_DESERT_PORTAL_EGGS,
   },
 };
 

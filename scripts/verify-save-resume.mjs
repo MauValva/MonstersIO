@@ -32,24 +32,32 @@ const POINTS = {
   "top left corner": [250, -3900],
   "bottom right corner": [5900, 3900],
 };
-const cases = ["grass-world", "water-world"].flatMap((world) => [
-  ...Object.entries(POINTS).map(([name, point]) => ({ world, name, point, stage: 3 })),
-  { world, name: "portal open", point: [3000, 3500], stage: 9, state: "PORTAL_ACTIVE" },
+const worldOrder = ["grass-world", "water-world", "desert-world"];
+const cases = worldOrder.flatMap((world) => [
+  ...Object.entries(POINTS).map(([name, point]) => ({
+    world, name, point: world === "grass-world" ? point : ({
+      start: [3100, 320], nest: [3100, 0], bush: [1880, 620],
+    }[name] ?? point), stage: 3,
+  })),
+  { world, name: "portal open", point: world === "grass-world" ? [3000, 3500] : [3100, 0],
+    stage: 9, state: "PORTAL_ACTIVE", delivered: world === "grass-world" ? 188 : 194 },
 ]);
 // Carried eggs beside the nest must not be delivered while the portal is crossed.
-cases.push({
-  world: "grass-world", name: "portal crossing with eggs", point: [3000, 3500], stage: 9,
-  state: "TRANSITIONING", arrivesIn: "water-world",
-});
+for (const [index, world] of worldOrder.entries()) {
+  cases.push({
+    world, name: "portal crossing with eggs", point: index === 0 ? [3000, 3500] : [3100, 0],
+    stage: 9, state: "TRANSITIONING", delivered: 230, arrivesIn: worldOrder[(index + 1) % worldOrder.length],
+  });
+}
 
-const createSave = ({ world, point: [x, y], stage, state = "EVOLVING" }) =>
+const createSave = ({ world, point: [x, y], stage, state = "EVOLVING", delivered = 40 }) =>
   JSON.stringify({
     version: 1,
     activeWorld: world,
-    completedWorlds: world === "water-world" ? ["grass-world"] : [],
+    completedWorlds: worldOrder.slice(0, worldOrder.indexOf(world)),
     worlds: {
       [world]: {
-        delivered: 40, globalDelivered: 40, stageIndex: stage, progressionState: state,
+        delivered, globalDelivered: delivered + 230 * worldOrder.indexOf(world), stageIndex: stage, progressionState: state,
         player: { x, y }, carried: 2, playerCollected: 16, currency: 0, upgradePoints: 0,
         upgrades: { speed: 280, pickupRadius: 92 },
       },

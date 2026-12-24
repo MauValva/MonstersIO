@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { registerHooks } from "node:module";
+import sharp from "sharp";
 import { extname } from "node:path";
 import { Container, DOMAdapter, Graphics, Sprite, Texture } from "pixi.js";
 
@@ -17,6 +18,7 @@ const { createPlayerCreaturePoses } = await import("../src/systems/player/player
 const { getPlayerCreature } = await import("../src/config/world-creatures.ts");
 const { createRivalView } = await import("../src/systems/enemies/rival-view.ts");
 const { CREATURE_ANIMATION_EXTENSION, PLAYER_CREATURE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
+const { DESERT_WORLD } = await import("../src/levels/desert/desert-level.ts");
 const { default: viteConfig, BUILD_ASSET_PATHS } = await import("../vite.config.ts");
 const { decodeCreatureData } = await import("../src/systems/creatures/creature-data.ts");
 const { createActorShadows } = await import("../src/world/actor-shadows.ts");
@@ -129,7 +131,20 @@ assert.deepEqual(octopus.requests.map(({ directory, evolution }) => [directory, 
   [2, 5, 8].map((evolution) => ["./assets/creatures/polvo", evolution]));
 const requestedFiles = [...lion.requests, ...rhino.requests, ...axolotl.requests, ...bee.requests, ...eagle.requests, ...octopus.requests].flatMap(({ directory, evolution }) =>
   [CREATURE_ANIMATION_EXTENSION, ".json", ".webp"].map((ext) => `${directory}/evo${evolution}${ext}`));
-assert.deepEqual([...RIVAL_ART_ASSETS].sort(), requestedFiles.filter((file) => !PLAYER_CREATURE_ASSETS.includes(file)).sort());
+const fallbackById = new Map(DESERT_WORLD.manifest.assets.map(({ id, path }) => [id, path]));
+const rivalFallbacks = DESERT_WORLD.rivalVisuals.enemyFrames.map((id) => fallbackById.get(id));
+assert.deepEqual(rivalFallbacks, [
+  "./assets/creatures/aguia/evo2-idle.webp",
+  "./assets/creatures/polvo/evo1-idle.webp",
+]);
+assert.equal(fallbackById.get(DESERT_WORLD.playerFallback), "./assets/creatures/escorpiao/evo1-idle.webp");
+assert.equal(DESERT_WORLD.rivalVisuals.hideCloud, true);
+assert.equal(DESERT_WORLD.rivalVisuals.cloudTextures, undefined);
+const eagleStill = readFileSync(new URL("../public/" + rivalFallbacks[0], import.meta.url));
+assert.ok(eagleStill.includes(Buffer.from("VP8L")), "eagle fallback uses lossless WebP");
+assert.equal((await sharp(eagleStill).metadata()).hasAlpha, true);
+assert.deepEqual([...RIVAL_ART_ASSETS].sort(),
+  [...requestedFiles, ...rivalFallbacks].filter((file) => !PLAYER_CREATURE_ASSETS.includes(file)).sort());
 for (const file of requestedFiles) {
   const source = file.endsWith(CREATURE_ANIMATION_EXTENSION)
     ? file.slice(0, -CREATURE_ANIMATION_EXTENSION.length) + ".anim.json"
@@ -148,6 +163,7 @@ assert.equal(published.size, BUILD_ASSET_PATHS.length);
 assert.ok([...published].every((path) => !path.endsWith(".anim.json")));
 assert.ok(published.has("assets/creatures/polvo/evo1-idle.webp"));
 assert.ok(published.has("assets/creatures/escorpiao/evo1-idle.webp"));
+assert.ok(published.has("assets/creatures/aguia/evo2-idle.webp"));
 assert.ok([...published].every((path) => !path.includes("WaterWorld_Evolution_")));
 const shadows = createActorShadows(world);
 const lionShadow = lion.view.getShadow(0, 9);

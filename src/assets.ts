@@ -43,14 +43,21 @@ export function getRivalArtDirectory(creature: Creature) {
   return `./assets/creatures/${creature}`;
 }
 
-export const RIVAL_ART_ASSETS = [...new Set(ANIMATED_RIVAL_WORLDS.flatMap((world) =>
+export const DESERT_WORLD_RIVAL_FALLBACKS = getRivalCast("desert-world").map((creature, index) =>
+  index === 0
+    ? `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS.hatchling}-idle.webp`
+    : getPlayerFallbackPath(creature));
+
+const animatedRivalAssets = ANIMATED_RIVAL_WORLDS.flatMap((world) =>
   getRivalCast(world).flatMap((creature, index) =>
     getRivalArtStages(index).flatMap((stage) => {
       const stem = `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS[stage]}`;
       return [getCreatureAnimationPath(stem), `${stem}.json`, `${stem}.webp`];
     }),
   ),
-))].filter((path) => !PLAYER_CREATURE_ASSETS.includes(path));
+);
+export const RIVAL_ART_ASSETS = [...new Set([...animatedRivalAssets, ...DESERT_WORLD_RIVAL_FALLBACKS])]
+  .filter((path) => !PLAYER_CREATURE_ASSETS.includes(path));
 
 export const GUARD_CRAB_DIRECTORY = "./assets/creatures/caranguejo";
 export const GUARD_CRAB_ASSETS = [".webp", ".json", CREATURE_ANIMATION_EXTENSION].map(

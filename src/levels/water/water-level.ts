@@ -18,6 +18,10 @@ const { hideouts = [] } = WATER_LEVEL_DESIGN;
 
 const shadow: FixedShadowStyle = { color: 0x0b2f52, alpha: 0.5 };
 
+export const WATER_NEST_SIZE = { width: 209, height: 185 };
+// The evolution cutscene was framed around the original portal dimensions.
+export const WATER_PORTAL_SIZE = { width: 340, height: 285 };
+
 export const WATER_WORLD: WorldData = {
   manifest: WATER_WORLD_ASSET_MANIFEST,
   playerFallback: "waterWorldPlayerFallback",
@@ -31,14 +35,13 @@ export const WATER_WORLD: WorldData = {
   },
   nest: {
     texture: "waterWorldPlayerNest",
-    size: { width: 209, height: 185 },
+    size: WATER_NEST_SIZE,
     previewGroundY: (_stageIndex, _stageScale, previewY) => 34 - previewY,
   },
-  // The evolution cutscene was framed around the original portal's dimensions.
-  portal: { texture: "waterWorldPortal", size: { width: 340, height: 285 } },
+  portal: { texture: "waterWorldPortal", size: WATER_PORTAL_SIZE, nestPreviewWidth: 300 },
   actorShadow: shadow,
   tutorial: { worldId: "water-world", enabled: false, objectives: [] },
-  sign: { evolutionCount: 10, refreshOnEntry: true, alwaysLocked: true },
+  sign: { evolutionCount: 10, refreshOnEntry: true, alwaysLocked: false },
   openingChase: false,
   rivalsUnlockStageIndex: 0,
   upgradeTutorial: false,

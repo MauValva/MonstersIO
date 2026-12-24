@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { extname } from "node:path";
 import ts from "typescript";
 
 function loadTypeScriptModule(relativePath) {
@@ -27,7 +29,43 @@ function assert(condition, message) {
   if (!condition) throw new Error(`Architecture check failed: ${message}`);
 }
 
-const worldIds = ["grass-world", "water-world"];
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return nextResolve(context.parentURL?.endsWith(".ts") && specifier.startsWith(".") && !extname(specifier)
+      ? specifier + ".ts" : specifier, context);
+  },
+});
+const { CAMPAIGN_CONFIG, WORLD_LEVELS } = await import("../src/config/campaign-config.ts");
+const { REGISTERED_WORLD_IDS: worldIds } = await import("../src/levels/level-types.ts");
+const { getWorldEvolutionConfig } = await import("../src/config/world-evolution-config.ts");
+hooks.deregister();
+const campaignSession = { campaign: { activeWorld: null, completedWorlds: new Set() } };
+const registeredCampaign = new CampaignManager(campaignSession, CAMPAIGN_CONFIG, worldIds);
+for (const [current, next] of [
+  ["grass-world", "water-world"],
+  ["water-world", "desert-world"],
+  ["desert-world", "grass-world"],
+]) {
+  campaignSession.campaign.activeWorld = current;
+  assert(WORLD_LEVELS[current].data.manifest.sceneId === current, "each campaign world loads its own manifest");
+  assert(registeredCampaign.getNextWorldId() === next, current + " leads to " + next);
+  registeredCampaign.completeCurrentWorld();
+  assert(registeredCampaign.isCampaignCompleted() === (current === "desert-world"),
+    "the campaign only completes after the desert");
+}
+const { data: waterData } = WORLD_LEVELS["water-world"];
+const { data: desert } = WORLD_LEVELS["desert-world"];
+assert(waterData.portal.nestPreviewWidth > 0 && !waterData.sign.alwaysLocked, "water previews the portal and unlocks the sign");
+assert(desert.portal.nestPreviewWidth === undefined && desert.sign.alwaysLocked && !desert.tutorial.enabled,
+  "desert follows the former last-world portal and tutorial rules");
+const waterEvolution = getWorldEvolutionConfig("water-world");
+const desertEvolution = getWorldEvolutionConfig("desert-world");
+assert(desertEvolution.portalEggRequirement === 230 && desertEvolution.stages.length === 10,
+  "desert has ten forms and its portal requires 230 delivered eggs");
+assert(desertEvolution.stages.every(({ name, threshold, scale }, index) => {
+  const waterStage = waterEvolution.stages[index];
+  return name !== waterStage.name && threshold === waterStage.threshold && scale === waterStage.scale;
+}), "desert uses water thresholds and scales with its own stage names");
 const session = {
   campaign: { activeWorld: null, completedWorlds: new Set(), data: {} },
   coins: 0,

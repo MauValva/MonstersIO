@@ -10,6 +10,7 @@ const hooks = registerHooks({
 const { GOLD_MINE_CONFIG, PLANT_POSITIONS } = await import("../src/config/game-config.ts");
 const { GRASS_LEVEL_DESIGN } = await import("../src/levels/grass/grass-level-design.ts");
 const { WATER_LEVEL_DESIGN } = await import("../src/levels/water/water-level-design.ts");
+const { DESERT_LEVEL_DESIGN } = await import("../src/levels/desert/desert-level-design.ts");
 hooks.deregister();
 
 // Drawn sizes in world units: the mine art, and the widest hideout that
@@ -22,6 +23,7 @@ const MIN_GAP = 60;
 const worlds = [
   { design: GRASS_LEVEL_DESIGN, hideouts: PLANT_POSITIONS },
   { design: WATER_LEVEL_DESIGN, hideouts: WATER_LEVEL_DESIGN.hideouts },
+  { design: DESERT_LEVEL_DESIGN, hideouts: DESERT_LEVEL_DESIGN.hideouts },
 ];
 
 for (const { design, hideouts } of worlds) {

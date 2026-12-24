@@ -7,7 +7,7 @@ import type { WorldObjectArt } from "../world/world-objects";
 import type { FixedShadowStyle } from "../world/world-scenery";
 import type { SceneTutorialConfig } from "../config/scene-tutorial-config";
 
-export const REGISTERED_WORLD_IDS = ["grass-world", "water-world"] as const;
+export const REGISTERED_WORLD_IDS = ["grass-world", "water-world", "desert-world"] as const;
 export type LevelId = (typeof REGISTERED_WORLD_IDS)[number];
 
 type SpriteSize = { width: number; height: number };
