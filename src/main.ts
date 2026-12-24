@@ -5172,6 +5172,7 @@ async function bootstrap() {
       const delivery = progression.recordDelivery(0);
       if (delivery.shouldEvolve) pendingEvolutionIndex = delivery.unlockedIndex;
       ensureNextCards();
+      updateUI();
     }
     saveProgress();
     spawnInitialPowerUps();
