@@ -14,6 +14,7 @@ export function createPlayerBee(
   let retainedEvolutions: ReadonlySet<number> = new Set();
   let requestId = 0;
   let active: ReturnType<typeof createAnimatedCreature> | undefined;
+  let ready: Promise<void> = Promise.resolve();
   // The heading and turn carry across evolutions, but each evolution starts in idle.
   const motion = { heading: 0, turn: 0 };
 
@@ -55,17 +56,18 @@ export function createPlayerBee(
     requestedEvolution = evolution;
     requestId += 1;
     clearView();
-    if (evolution !== undefined) {
-      void show(evolution, requestId).catch((error: unknown) => {
-        console.error(`Failed to create player bee evolution ${evolution}`, error);
-      });
-    }
+    ready = evolution === undefined
+      ? Promise.resolve()
+      : show(evolution, requestId).catch((error: unknown) => {
+          console.error(`Failed to create player bee evolution ${evolution}`, error);
+        });
   }
 
   return {
     refresh,
     update: (dt: number, dx: number, dy: number) => { active?.update(dt, dx, dy); },
     getResources,
+    whenReady: () => ready,
     isVisible: () => active !== undefined,
     getShadow: (drop: number) => active?.getShadow(drop),
   };

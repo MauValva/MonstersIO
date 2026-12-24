@@ -63,9 +63,7 @@ async function main() {
   let after = 0;
   for (const path of new Set(await buildPaths())) {
     const extension = extname(path);
-    if ((extension !== ".png" && extension !== ".webp") || /\/Player_EvoMonster\.(png|webp)$/.test(path)) {
-      continue;
-    }
+    if (extension !== ".png" && extension !== ".webp") continue;
     const sizes = await convertAsset(path, extension);
     if (!sizes) continue;
     count++;

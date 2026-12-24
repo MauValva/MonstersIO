@@ -4,7 +4,6 @@ import { getRivalCast } from "./systems/creatures/rival-cast";
 
 // Shared by the loader and production build: originals stay in public/assets.
 export const ORIGINAL_ASSETS = {
-  player: './assets/Arts/Player/Player_EvoMonster.png',
   upgradeUi: './assets/Arts/UI/UI_Upgrades.webp',
   upgradeBase: './assets/Arts/Environment/UpgradeBase.png',
   eggs: './assets/Arts/Eggs/spr_Eggs.png',
@@ -16,6 +15,8 @@ export const ORIGINAL_ASSETS = {
 // Revert any derivative independently by deleting its override below.
 export const GAME_ASSETS = {
   ...ORIGINAL_ASSETS,
+  // Static idle bee shown until the animated bee is ready.
+  playerFallback: './assets/creatures/abelha/evo1-idle.webp',
   upgradeBase: './assets/Optimized/UpgradeBase.webp',
   eggs: './assets/Optimized/spr_Eggs.webp',
 } as const;
