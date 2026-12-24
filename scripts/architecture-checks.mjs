@@ -134,25 +134,6 @@ levelManager.resume();
 levelManager.update(1 / 60);
 assert(calls.includes("grass-world:update"), "active level receives updates after resume");
 
-const { scatterItems } = loadTypeScriptModule("src/world/scatter.ts");
-const scatterRequest = {
-  area: { left: 0, right: 4000, top: 0, bottom: 4000 },
-  cellSize: 400,
-  clearings: [{ x: 2000, y: 2000, radius: 700 }],
-  kinds: ["a", "b"],
-  seed: 7,
-};
-const scattered = scatterItems(scatterRequest);
-assert(scattered.length > 50, "scatter fills the free area");
-assert(
-  JSON.stringify(scattered) === JSON.stringify(scatterItems(scatterRequest)),
-  "scatter gives the same map for the same seed",
-);
-assert(
-  scattered.every(({ x, y }) => Math.hypot(x - 2000, y - 2000) >= 700),
-  "scatter keeps clearings empty",
-);
-
 const guideOrder = ["BUSH", "ENEMY", "NEST", "UPGRADE", "FUGITIVE", "GOLD_MINE", "EGG"];
 const guideCandidates = Object.fromEntries(guideOrder.map((type, x) => [type, { x, y: 0 }]));
 for (const [x, type] of guideOrder.entries()) {

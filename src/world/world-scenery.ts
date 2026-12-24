@@ -1,7 +1,6 @@
 import { Container, Sprite, Texture, TilingSprite } from "pixi.js";
 import { PLAYABLE_BOUNDS, WORLD } from "../config/game-config";
 import type { Point } from "../game/types";
-import type { ScatteredItem } from "./scatter";
 import type { Bush } from "./world-scene";
 
 /** Side of one border piece, in world units. */
@@ -17,7 +16,6 @@ export const SHADOW_ALPHA = 0.55;
 /** How far a shadow falls below its object, in world units. */
 export const SHADOW_DROP = {
   hideout: 17,
-  ornament: 11,
   nest: 11,
   /** Sign, mine, mine warning and upgrade base. */
   object: 11,
@@ -29,6 +27,12 @@ export const SHADOW_DROP = {
 /** Scenery images hold 1.5 pixels per world unit. */
 export const IMAGE_SCALE = 1.5;
 
+/**
+ * How much smaller the ground copy underneath is, in world units. It must stay
+ * under half a border piece, so the border hides the difference.
+ */
+const GROUND_BACKING_INSET = 100;
+
 const HIDEOUT_ANCHOR = { x: 0.5, y: 0.88 };
 const HIDEOUT_SIZE_MULTIPLIER = 1.15;
 
@@ -36,7 +40,7 @@ const mapCenter = {
   x: (PLAYABLE_BOUNDS.left + PLAYABLE_BOUNDS.right) / 2,
   y: (PLAYABLE_BOUNDS.top + PLAYABLE_BOUNDS.bottom) / 2,
 };
-export const DRAWN_MAP = {
+const DRAWN_MAP = {
   left: mapCenter.x - (MAP_COLUMNS * PIECE_SIZE) / 2,
   right: mapCenter.x + (MAP_COLUMNS * PIECE_SIZE) / 2,
   top: mapCenter.y - (MAP_ROWS * PIECE_SIZE) / 2,
@@ -70,13 +74,19 @@ export function drawGround(layer: Container, textures: GroundTextures) {
     height: WORLD.bottom - WORLD.top,
   });
   outside.position.set(0, WORLD.top);
-  const ground = new TilingSprite({
-    texture: textures.ground,
-    width: MAP_COLUMNS * PIECE_SIZE,
-    height: MAP_ROWS * PIECE_SIZE,
-  });
-  ground.position.set(DRAWN_MAP.left, DRAWN_MAP.top);
-  layer.addChild(outside, ground);
+  // Antialiasing leaves pinholes where the two triangles of a sprite meet. The
+  // copy underneath has another diagonal, so they show ground, not `outside`.
+  const groundOf = (width: number) => {
+    const ground = new TilingSprite({
+      texture: textures.ground,
+      width,
+      height: MAP_ROWS * PIECE_SIZE,
+    });
+    ground.position.set(DRAWN_MAP.left, DRAWN_MAP.top);
+    return ground;
+  };
+  const width = MAP_COLUMNS * PIECE_SIZE;
+  layer.addChild(outside, groundOf(width - GROUND_BACKING_INSET), groundOf(width));
 
   const place = (texture: Texture, x: number, y: number, quarterTurns: number) => {
     const piece = new Sprite(texture);
@@ -100,29 +110,6 @@ export function drawGround(layer: Container, textures: GroundTextures) {
   place(textures.corner, left, bottom, 1);
   place(textures.corner, left, top, 2);
   place(textures.corner, right, top, 3);
-}
-
-/** Flat marks on the floor (no shadow) or standing ornaments (with shadow). */
-export function drawScatteredItems(
-  layer: Container,
-  items: readonly ScatteredItem[],
-  textures: Readonly<Record<string, Texture>>,
-  shadows?: { layer: Container; textures: Readonly<Record<string, Texture>>; style: FixedShadowStyle },
-) {
-  for (const item of items) {
-    const direction = item.mirrored ? -1 : 1;
-    const sprite = new Sprite(textures[item.kind]);
-    sprite.anchor.set(0.5);
-    sprite.position.set(item.x, item.y);
-    sprite.scale.set(direction / IMAGE_SCALE, 1 / IMAGE_SCALE);
-    layer.addChild(sprite);
-    if (!shadows) continue;
-    const shadow = createShadow(shadows.textures[item.kind], shadows.style);
-    shadow.anchor.set(0.5);
-    shadow.position.set(item.x, item.y + SHADOW_DROP.ornament);
-    shadow.scale.x = direction;
-    shadows.layer.addChild(shadow);
-  }
 }
 
 /**
