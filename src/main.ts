@@ -65,7 +65,6 @@ import {
   GUIDANCE_CONFIG,
   SESSION_PACING_CONFIG,
   SPECIAL_EGG_CONFIG,
-  STAGES,
   UPGRADE_CONFIG,
   WORLD,
 } from "./config/game-config";
@@ -313,6 +312,7 @@ async function bootstrap() {
   const worldSign = createWorldSign(worldSignCounter, { x: 3100, y: 4085 });
   const campaignManager = new CampaignManager(session, CAMPAIGN_CONFIG, REGISTERED_WORLD_IDS);
   const levelManager = createLevelManager([...levels.values()], initialWorldId);
+  const hasCreature = () => Boolean(selection.player(levelManager.activeId));
   await levelManager.active?.loadScenery?.().catch((error: unknown) =>
     console.error("Initial scenery failed to load", error));
   const getActiveLevel = () => getLevel(levelManager.activeId ?? DEFAULT_ASSET_WORLD);
@@ -576,7 +576,7 @@ async function bootstrap() {
     const { sign } = getActiveWorld();
     if (!sign) return;
     const { evolutionCount } = sign;
-    const evolution = selection.player(levelManager.activeId)
+    const evolution = hasCreature()
       ? Math.min(evolutionCount, progression.localEvolutionLevel + 1)
       : 0;
     worldSignCounter.text = `${evolution}/${evolutionCount}`;
@@ -1658,6 +1658,7 @@ async function bootstrap() {
   }
 
   function spawnFugitiveJackpot(position: Point) {
+    if (!hasCreature()) return;
     spawnFugitiveExplosion(position);
     contextualPowerUpPending = "FUGITIVE";
     contextualPowerUpRequestedAt = time;
@@ -2142,6 +2143,7 @@ async function bootstrap() {
   }
 
   function spawnDirectedFugitive(decision: PacingDecision) {
+    if (!hasCreature()) return false;
     if (
       !getActiveLevelDesign().fugitive.enabled ||
       fugitiveSystem.active ||
@@ -2215,6 +2217,7 @@ async function bootstrap() {
   }
 
   function tryReleaseFirstFugitive() {
+    if (!hasCreature()) return;
     if (firstFugitiveDueAt === null || fugitiveSystem.active) return;
     if (time < firstFugitiveDueAt && !firstUpgradeCompleted) return;
     fugitiveSystem.spawn(getInitialFugitivePosition());
@@ -2273,6 +2276,7 @@ async function bootstrap() {
   }
 
   function trySpawnContextualPowerUp() {
+    if (!hasCreature()) return;
     if (
       !contextualPowerUpPending ||
       carried < getActiveLevelDesign().powerUps.contextual.minimumCarriedEggs ||
@@ -2536,7 +2540,7 @@ async function bootstrap() {
   const CHARACTER_MASK_END_OFFSET = 0.18;
   const CHARACTER_MASK_LAST_EGGS_BOOST = 0.07;
   function redrawBasePreview() {
-    const chosen = Boolean(selection.player(levelManager.activeId));
+    const chosen = hasCreature();
     if (
       previewState?.world === levelManager.activeId &&
       previewState.chosen === chosen &&
@@ -2688,7 +2692,7 @@ async function bootstrap() {
   progressBadge.position.set(62, 160);
   progressBadge.addChild(progressText);
   // The plate's free area, between the drawn egg and the right edge.
-  const PROGRESS_TEXT_AREA = { centerX: 27, y: -4, maxWidth: 74 };
+  const PROGRESS_TEXT_AREA = { centerX: 27, y: -4, maxWidth: 72 };
   progressText.position.set(PROGRESS_TEXT_AREA.centerX, PROGRESS_TEXT_AREA.y);
   ui.addChild(progressBadge);
   const stageText = label("", 17, 0x9cf4d2);
@@ -3321,7 +3325,7 @@ async function bootstrap() {
     const displayedDelivered = depositing
       ? baseVisualDelivered
       : progression.delivered;
-    const chosen = Boolean(selection.player(levelManager.activeId));
+    const chosen = hasCreature();
     if (
       uiState?.chosen === chosen &&
       uiState.delivered === displayedDelivered &&
@@ -3587,6 +3591,7 @@ async function bootstrap() {
   }
 
   function tryUnlockGoldMineForCurrentRegion() {
+    if (!hasCreature()) return;
     const region = getLogicalRegion(player.position);
     const eggMineDesign = getActiveLevelDesign().eggMine;
     if (
@@ -3614,6 +3619,7 @@ async function bootstrap() {
   }
 
   function tryRespawnGoldMine() {
+    if (!hasCreature()) return;
     if (!goldMineSystem.canRespawn()) return;
     if (time < goldMineFirstEligibleAt) return;
     const firstSpawn = !firstGoldMineSpawned;
@@ -4587,7 +4593,7 @@ async function bootstrap() {
     firstClusterDelivered = false;
     firstGoldMineSpawned = false;
     goldMineFirstEligibleAt = Number.POSITIVE_INFINITY;
-    lastObservedGoldMineState = "READY";
+    lastObservedGoldMineState = goldMineSystem.getSnapshot().state;
     eggMineMarkersRetired = false;
     eggMineMarkersDismissed = false;
     eggMineMarkerDismissElapsed = -1;
@@ -4734,6 +4740,7 @@ async function bootstrap() {
   }
 
   function unlockUpgradeStationTutorial() {
+    if (!hasCreature()) return;
     if (upgradeStationUnlocked) return;
     upgradeUnlockRequested = true;
     if (!upgradeAssetsReady) {
@@ -4917,6 +4924,7 @@ async function bootstrap() {
       ensureNextCards();
       // A large delivery can skip evolutions; the funnel still counts each one.
       const worldId = getActiveLevelDesign().worldId;
+      if (transformingSlime) milestones.reach(`evolution:${worldId}-1`);
       for (let evolution = 2; evolution <= evolutionTarget + 1; evolution += 1) {
         milestones.reach(`evolution:${worldId}-${evolution}`);
       }
@@ -5041,10 +5049,10 @@ async function bootstrap() {
     fugitiveInterest = null;
     powerUpManager.reset();
     pacingDirector.reset();
-    goldMineSystem.debugReset();
+    goldMineSystem.resetForScene();
     firstGoldMineSpawned = false;
     goldMineFirstEligibleAt = Number.POSITIVE_INFINITY;
-    lastObservedGoldMineState = "READY";
+    lastObservedGoldMineState = goldMineSystem.getSnapshot().state;
     eggMineMarkersRetired = false;
     eggMineMarkersDismissed = false;
     eggMineMarkerDismissElapsed = -1;
@@ -5129,9 +5137,10 @@ async function bootstrap() {
     );
     const canEvolve =
       carried > 0 &&
-      progression.delivered + carriedProgress >= progression.getNextThreshold();
+      progression.delivered + carriedProgress >= (hasCreature() ? progression.getNextThreshold() : CREATURE_CHOICE_EGGS);
     const mine = goldMineSystem.getSnapshot();
     const mineAwaits =
+      hasCreature() &&
       goldMineSystem.visual.visible &&
       ["READY", "ACTIVE", "EXTRACTING", "FINAL_JACKPOT"].includes(mine.state) &&
       distance(player.position, mine.position) > GOLD_MINE_CONFIG.activationRadius;
@@ -5225,7 +5234,7 @@ async function bootstrap() {
     if (restoredFromSave) {
       resumeLearnedProgress();
       const delivery = progression.recordDelivery(0);
-      if (delivery.shouldEvolve && selection.player(levelManager.activeId)) {
+      if (delivery.shouldEvolve && hasCreature()) {
         pendingEvolutionIndex = delivery.unlockedIndex;
       }
       ensureNextCards();
@@ -5311,8 +5320,11 @@ async function bootstrap() {
     pressedKeys.clear();
     releaseJoystick();
     if (gameplayStarted) poki.gameplayStop();
+    milestones.reach(`menu:${worldId}`);
+    saveProgress();
     openCreatureMenu(app, menuResources, () => player.toGlobal({ x: 0, y: 0 }), (creature) => {
       if (!selection.choose(worldId, creature)) throw new Error("Invalid creature choice");
+      milestones.reach(`creature:${worldId}-${creature}`);
       saveProgress();
       menuResources = undefined;
       choosing = false;
@@ -5382,6 +5394,7 @@ async function bootstrap() {
     }
     worldSign.setLocked(!progression.isPortalActive && !progression.isPortalCompleted);
     eggMineMarkers.visible =
+      hasCreature() &&
       getActiveWorld().showMineMarkers &&
       !eggMineMarkersRetired &&
       !eggMineMarkersDismissed &&
@@ -5695,7 +5708,7 @@ async function bootstrap() {
         stackVisualController.onEggCollected(carried);
         if (getActiveTutorialTarget() === "EGG") {
           tutorialEggsCollected += 1;
-          if (tutorialEggsCollected < STAGES[1].threshold) {
+          if (tutorialEggsCollected < CREATURE_CHOICE_EGGS) {
             tutorialEgg = findNearestTutorialEgg(egg);
             setTutorialTarget(tutorialEgg ? "EGG" : "NEST");
           } else {
@@ -5712,7 +5725,7 @@ async function bootstrap() {
         world.addChildAt(egg, world.getChildIndex(player));
         lastEggPickupTime = time;
         milestones.reach("tutorial:first-egg");
-        pacingDirector.request("NEAR_LEVEL_UP");
+        if (hasCreature()) pacingDirector.request("NEAR_LEVEL_UP");
         updateUI();
       }
     }
@@ -5788,7 +5801,7 @@ async function bootstrap() {
     const { openingChase } = getActiveWorld();
     const rivalsActive =
       !progression.isPortalCompleted &&
-      Boolean(selection.player(levelManager.activeId));
+      hasCreature();
     if (
       rivalsActive &&
       !firstEnemySeen &&
@@ -5855,7 +5868,7 @@ async function bootstrap() {
       hideTutorialBush = getNearestBush();
       setTutorialTarget("BUSH");
     }
-    if (!progression.isPortalCompleted) {
+    if (hasCreature() && !progression.isPortalCompleted) {
       guardSystem.update(dt, activeChaser !== null);
     }
     if (rivalsActive) {
@@ -5930,7 +5943,7 @@ async function bootstrap() {
         0,
       );
       pendingDelivery = progression.recordDelivery(depositProgress);
-      if (pendingDelivery.shouldEvolve && selection.player(levelManager.activeId)) {
+      if (pendingDelivery.shouldEvolve && hasCreature()) {
         pendingCreatureEvolution = pendingDelivery.unlockedIndex + 1;
         retainCreaturePoses();
         // A jump destroys the pose the nest is showing, even with the same egg count.
@@ -6212,7 +6225,7 @@ async function bootstrap() {
     }
     updateEvolutionFeedback(dt);
     updatePostEvolutionOpportunity(dt);
-    pacingDirector.update(dt);
+    if (hasCreature()) pacingDirector.update(dt);
     tryRespawnGoldMine();
     const telemetryDirectorState = pacingDirector.getDebugState().state;
     if (telemetryDirectorState) {

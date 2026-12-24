@@ -426,7 +426,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
     return true;
   }
 
-  function debugReset() {
+  function resetForScene() {
     for (const particle of burstParticles) particle.sprite.destroy();
     burstParticles.length = 0;
     burstActive = false;
@@ -434,9 +434,15 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
     burstRing.visible = false;
     cooldownRemaining = 0;
     resetRun();
-    visual.visible = true;
+    visual.visible = !GOLD_MINE_CONFIG.initiallyLocked;
     visual.alpha = 1;
     visual.scale.set(1);
+    setState(GOLD_MINE_CONFIG.initiallyLocked ? "LOCKED" : "READY");
+  }
+
+  function debugReset() {
+    resetForScene();
+    visual.visible = true;
     setState("READY");
   }
 
@@ -460,6 +466,7 @@ export function createGoldMineSystem(deps: GoldMineDeps) {
     debugAdvance,
     debugFinalJackpot,
     debugExhaust,
+    resetForScene,
     debugReset,
     debugPlace,
   };

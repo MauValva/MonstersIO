@@ -11,6 +11,9 @@ const defaults = createDefaultLevelDesignValues();
 const INITIAL_EGG_POSITIONS = [
   // MC — a small, safe ring around the central Nest, outside its interaction radius.
   { x: 2600, y: 500 },
+  { x: 2850, y: 620 },
+  { x: 3100, y: 700 },
+  { x: 3350, y: 620 },
   { x: 3600, y: 500 },
   // BL / BC — the strongest early collection route.
   { x: 700, y: 2500 },

@@ -1,3 +1,4 @@
+import type { Creature } from "../config/world-creatures";
 import type { LevelId } from "../levels/level-types";
 import type { WorldSaveState } from "./save-game";
 
@@ -11,6 +12,8 @@ type TutorialMilestone =
 export type Milestone =
   | `tutorial:${TutorialMilestone}`
   | `evolution:${LevelId}-${number}`
+  | `menu:${LevelId}`
+  | `creature:${LevelId}-${Creature}`
   | `portal:${LevelId}`;
 
 type Measure = (category: string, what: string, action: string) => void;
