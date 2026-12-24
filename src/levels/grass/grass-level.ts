@@ -8,13 +8,7 @@ import {
   grassSceneryId,
 } from "./grass-assets";
 import { GRASS_LEVEL_DESIGN } from "./grass-level-design";
-import {
-  GRASS_DETAILS,
-  GRASS_HIDEOUTS,
-  GRASS_ORNAMENTS,
-  GRASS_ROCKS,
-  GRASS_SCENERY_SHADOW,
-} from "./grass-scenery";
+import { GRASS_HIDEOUTS, GRASS_SCENERY_SHADOW } from "./grass-scenery";
 
 export type GrassWorldLevel = ReturnType<typeof createGrassWorldLevel>;
 
@@ -25,9 +19,6 @@ export function createGrassWorldLevel(context: SceneContext, assets: SceneAssetR
     objectId: grassObjectId,
     hideouts: GRASS_HIDEOUTS,
     shadow: GRASS_SCENERY_SHADOW,
-    details: GRASS_DETAILS,
-    ornaments: GRASS_ORNAMENTS,
-    rocks: GRASS_ROCKS,
   });
   return createSceneryLevel(context, {
     id: "grass-world",

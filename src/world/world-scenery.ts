@@ -1,7 +1,6 @@
 import { Container, Sprite, Texture, TilingSprite } from "pixi.js";
 import { PLAYABLE_BOUNDS, WORLD } from "../config/game-config";
 import type { Point } from "../game/types";
-import type { ScatteredItem } from "./scatter";
 import type { Bush } from "./world-scene";
 
 /** Side of one border piece, in world units. */
@@ -17,7 +16,6 @@ export const SHADOW_ALPHA = 0.55;
 /** How far a shadow falls below its object, in world units. */
 export const SHADOW_DROP = {
   hideout: 17,
-  ornament: 11,
   nest: 11,
   /** Sign, mine, mine warning and upgrade base. */
   object: 11,
@@ -36,7 +34,7 @@ const mapCenter = {
   x: (PLAYABLE_BOUNDS.left + PLAYABLE_BOUNDS.right) / 2,
   y: (PLAYABLE_BOUNDS.top + PLAYABLE_BOUNDS.bottom) / 2,
 };
-export const DRAWN_MAP = {
+const DRAWN_MAP = {
   left: mapCenter.x - (MAP_COLUMNS * PIECE_SIZE) / 2,
   right: mapCenter.x + (MAP_COLUMNS * PIECE_SIZE) / 2,
   top: mapCenter.y - (MAP_ROWS * PIECE_SIZE) / 2,
@@ -100,29 +98,6 @@ export function drawGround(layer: Container, textures: GroundTextures) {
   place(textures.corner, left, bottom, 1);
   place(textures.corner, left, top, 2);
   place(textures.corner, right, top, 3);
-}
-
-/** Flat marks on the floor (no shadow) or standing ornaments (with shadow). */
-export function drawScatteredItems(
-  layer: Container,
-  items: readonly ScatteredItem[],
-  textures: Readonly<Record<string, Texture>>,
-  shadows?: { layer: Container; textures: Readonly<Record<string, Texture>>; style: FixedShadowStyle },
-) {
-  for (const item of items) {
-    const direction = item.mirrored ? -1 : 1;
-    const sprite = new Sprite(textures[item.kind]);
-    sprite.anchor.set(0.5);
-    sprite.position.set(item.x, item.y);
-    sprite.scale.set(direction / IMAGE_SCALE, 1 / IMAGE_SCALE);
-    layer.addChild(sprite);
-    if (!shadows) continue;
-    const shadow = createShadow(shadows.textures[item.kind], shadows.style);
-    shadow.anchor.set(0.5);
-    shadow.position.set(item.x, item.y + SHADOW_DROP.ornament);
-    shadow.scale.x = direction;
-    shadows.layer.addChild(shadow);
-  }
 }
 
 /**

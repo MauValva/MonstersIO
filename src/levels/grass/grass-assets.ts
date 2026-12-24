@@ -26,7 +26,6 @@ export const grassSceneryId = (name: string) => `grassScenery:${name}`;
 
 export const grassObjectId = (name: string) => `grassObject:${name}`;
 
-/** Only the rocks use dedicated shadow textures. */
 const GRASS_OBJECT_NAMES = [
   "placa-base",
   "placa-cadeado",
@@ -34,10 +33,6 @@ const GRASS_OBJECT_NAMES = [
   "mina-ouro",
   "mina-aviso",
   "base-melhorias",
-  "pedra-grande",
-  "pedra-grande-sombra",
-  "pedra-media",
-  "pedra-media-sombra",
 ] as const;
 
 /** Kept apart from the manifest above, which loads at startup for every world. */

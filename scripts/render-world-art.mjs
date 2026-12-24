@@ -18,9 +18,9 @@ const SHADOW_SCALE = 1;
 const TILES = new Set(["chao", "fora"]);
 const REQUIRED = ["chao", "fora", "borda-1", "borda-2", "canto", "esconderijo", "ninho", "portal"];
 const OBJECTS_FOLDER = "objetos";
-const REQUIRED_OBJECTS = ["mina", "mina-aviso", "base-melhorias", "pedra-grande", "pedra-media"];
+const REQUIRED_OBJECTS = ["mina", "mina-aviso", "base-melhorias"];
 // Pieces that stand on the ground and cast a shadow.
-const CASTS_SHADOW = /^(esconderijo|ninho|portal|enfeite-.+)$/;
+const CASTS_SHADOW = /^(esconderijo|ninho|portal)$/;
 // Groups to hide for each output layer.
 const SPLIT_LAYERS = {
   esconderijo: { base: ["copa"], copa: ["base"] },
