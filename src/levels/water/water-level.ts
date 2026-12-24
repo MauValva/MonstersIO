@@ -42,7 +42,6 @@ export const WATER_WORLD: WorldData = {
   tutorial: { worldId: "water-world", enabled: false, objectives: [] },
   sign: { evolutionCount: 10, refreshOnEntry: true },
   openingChase: false,
-  rivalsUnlockStageIndex: 0,
   upgradeTutorial: false,
   eggVisualScale: getStageVisualScale,
   lateEggSpawn: { fromStageIndex: 6, extraEggs: 16, extraPerZone: 2, unchangedZone: "WATER_MC_NEST" },

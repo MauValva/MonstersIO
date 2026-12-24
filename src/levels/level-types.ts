@@ -33,7 +33,6 @@ export type WorldData = {
   tutorial: SceneTutorialConfig;
   sign: { evolutionCount: number; refreshOnEntry: boolean } | null;
   openingChase: boolean;
-  rivalsUnlockStageIndex: number;
   upgradeTutorial: boolean;
   eggVisualScale?(stageIndex: number): number;
   lateEggSpawn?: {

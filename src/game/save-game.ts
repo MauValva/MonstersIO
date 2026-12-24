@@ -1,14 +1,13 @@
 import { BASE_PLAYER_SPEED } from "../config/game-config";
 import { REGISTERED_WORLD_IDS, type LevelId } from "../levels/level-types";
 import type { ProgressionState } from "../systems/progression/progression-system";
-import { WORLD_CREATURES, type Creature } from "../config/world-creatures";
+import { WORLD_CREATURES } from "../config/world-creatures";
 import type { CreatureCards } from "./creature-choice";
+import type { CreatureSelections } from "./creature-selection";
 
 const SAVE_KEY = "monster-io-pixi.save.v1";
 
 export type WorldSaveState = {
-  cards?: CreatureCards;
-  chosen?: Creature;
   delivered: number;
   globalDelivered: number;
   stageIndex: number;
@@ -25,6 +24,7 @@ export type GameSaveState = {
   version: 1;
   activeWorld: LevelId;
   completedWorlds: LevelId[];
+  selections?: CreatureSelections;
   worlds: Partial<Record<LevelId, WorldSaveState>>;
   /** Missing in saves made before the milestones existed. */
   milestones?: string[];
@@ -51,6 +51,7 @@ export function loadGameSave(): GameSaveState | null {
       version: 1,
       activeWorld: parsed.activeWorld,
       completedWorlds,
+      selections: normalizeSelections(parsed.selections),
       worlds: parsed.worlds ?? {},
       milestones: Array.isArray(parsed.milestones)
         ? parsed.milestones.filter((id) => typeof id === "string")
@@ -75,20 +76,27 @@ function validCards(value: unknown): value is CreatureCards {
       locals.some((creature) => creature === card)));
 }
 
+function normalizeSelections(value?: CreatureSelections): CreatureSelections {
+  const selections: CreatureSelections = {};
+  for (const world of REGISTERED_WORLD_IDS) {
+    const entry = value?.[world];
+    if (!entry || !validCards(entry.cards)) continue;
+    const { cards, chosen } = entry;
+    selections[world] = { cards, ...(chosen && cards.includes(chosen) && { chosen }) };
+  }
+  return selections;
+}
+
 export function normalizeWorldSave(value: unknown): WorldSaveState | null {
   if (!value || typeof value !== "object") return null;
   const candidate = value as Partial<WorldSaveState>;
   const player = candidate.player;
   const upgrades = candidate.upgrades;
   if (!player || !upgrades) return null;
-  const cards = validCards(candidate.cards) ? candidate.cards : undefined;
-  const chosen = candidate.chosen;
   const allowedStates: ProgressionState[] = [
     "EVOLVING", "PORTAL_ACTIVE", "PORTAL_COMPLETED", "TRANSITIONING", "WORLD_COMPLETED",
   ];
   return {
-    ...(cards && { cards }),
-    ...(chosen && cards?.includes(chosen) && { chosen }),
     delivered: Math.max(0, finite(candidate.delivered)),
     globalDelivered: Math.max(0, finite(candidate.globalDelivered)),
     stageIndex: Math.max(0, Math.floor(finite(candidate.stageIndex))),

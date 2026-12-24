@@ -15,7 +15,7 @@ registerHooks({
 });
 const { createPlayerCreature } = await import("../src/systems/player/player-creature.ts");
 const { createPlayerCreaturePoses } = await import("../src/systems/player/player-creature-pose.ts");
-const { getPlayerCreature } = await import("../src/config/world-creatures.ts");
+const { createCreatureSelection } = await import("../src/game/creature-selection.ts");
 const { createRivalView } = await import("../src/systems/enemies/rival-view.ts");
 const { CREATURE_ANIMATION_EXTENSION, PLAYER_CREATURE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
 const { DESERT_WORLD } = await import("../src/levels/desert/desert-level.ts");
@@ -33,6 +33,14 @@ const desert = "desert-world";
 const ice = "ice-world";
 const lava = "lava-world";
 const inactive = "unregistered-world";
+const selection = createCreatureSelection(() => 0, {
+  [grass]: { cards: ["abelha", "leao", "rinoceronte"], chosen: "abelha" },
+  [water]: { cards: ["polvo", "axolote", "abelha"], chosen: "polvo" },
+  [desert]: { cards: ["escorpiao", "aguia", "polvo"], chosen: "escorpiao" },
+  [ice]: { cards: ["urso-gelo", "morcego", "escorpiao"], chosen: "urso-gelo" },
+  [lava]: { cards: ["vulcao", "sapo-dragao", "urso-gelo"], chosen: "vulcao" },
+});
+const getPlayerCreature = selection.player;
 const expected = [["hatchling", 2], ["adult", 5], ["boss", 8], ["king", 9]];
 const world = new Container();
 
@@ -45,7 +53,7 @@ function makeRival(index) {
   container.scale.set(1.35);
   const requests = [];
   const cache = new Map();
-  const view = createRivalView({ container, art, cloud, crown }, index, {
+  const view = createRivalView({ container, art, cloud, crown }, index, selection.rivals, {
     load(directory, evolution) {
       const key = `${directory}/evo${evolution}`;
       if (cache.has(key)) return cache.get(key);
@@ -285,7 +293,7 @@ const playerContainer = new Container();
 const playerRequests = [];
 const playerCache = new Map();
 let playerWorld = grass;
-const player = createPlayerCreature(playerContainer, () => playerWorld, () => 0, () => {}, {
+const player = createPlayerCreature(playerContainer, () => playerWorld, getPlayerCreature, () => 0, () => {}, {
   load(directory, evolution) {
     const key = `${directory}/evo${evolution}`;
     if (!playerCache.has(key)) {

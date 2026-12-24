@@ -1,5 +1,5 @@
 import { CAMPAIGN_WORLDS, WORLD_CREATURES, type CampaignWorld, type Creature } from "../config/world-creatures";
-import { CREATURE_CHOICE_EGGS, CREATURE_CHOICE_PROGRESS } from "../config/world-evolution-config";
+import { CREATURE_CHOICE_EGGS, WORLD_EVOLUTION_CONFIGS } from "../config/world-evolution-config";
 import type { WorldSaveState } from "./save-game";
 
 export type CreatureCards = readonly [Creature, Creature, Creature];
@@ -25,23 +25,18 @@ export function shouldOpenCreatureChoice(delivered: number, chosen?: Creature): 
   return !chosen && delivered >= CREATURE_CHOICE_EGGS;
 }
 
-export function migrateWorldSave(
-  world: CampaignWorld,
-  save: WorldSaveState,
-  previousChoice: Creature | undefined,
-  random: () => number,
-): WorldSaveState {
-  const cards = save.cards ?? getCreatureCards(world, previousChoice, random);
-  if (save.stageIndex === 0) return { ...save, cards };
+export function migrateWorldSave(world: CampaignWorld, save: WorldSaveState, cards: CreatureCards) {
+  if (save.stageIndex === 0) return { save, chosen: undefined };
 
-  const { thresholds } = CREATURE_CHOICE_PROGRESS[world];
-  const minimum = thresholds[Math.min(save.stageIndex, thresholds.length - 1)];
+  const { stages } = WORLD_EVOLUTION_CONFIGS[world];
+  const minimum = stages[Math.min(save.stageIndex, stages.length - 1)].threshold;
   const difference = Math.max(0, minimum - save.delivered);
   return {
-    ...save,
-    cards,
-    chosen: save.chosen ?? cards[0],
-    delivered: save.delivered + difference,
-    globalDelivered: save.globalDelivered + difference,
+    chosen: cards[0],
+    save: {
+      ...save,
+      delivered: save.delivered + difference,
+      globalDelivered: save.globalDelivered + difference,
+    },
   };
 }

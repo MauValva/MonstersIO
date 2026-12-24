@@ -20,11 +20,6 @@ export const WORLD_CREATURES = {
 
 export type Creature = (typeof WORLD_CREATURES)[CampaignWorld][number];
 
-export function getPlayerCreature(world: CampaignWorld | null): Creature | undefined {
-  if (!world || !ANIMATED_PLAYER_WORLDS.some((animated) => animated === world)) return;
-  return WORLD_CREATURES[world][0];
-}
-
 export const WORLD_ENEMY_CANDIDATES = {
   "grass-world": ["caranguejo"],
   "water-world": ["morcego", "aguia"],

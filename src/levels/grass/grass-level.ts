@@ -45,7 +45,6 @@ export const GRASS_WORLD: WorldData = {
   },
   sign: { evolutionCount: 10, refreshOnEntry: false },
   openingChase: true,
-  rivalsUnlockStageIndex: 1,
   upgradeTutorial: true,
   firstFugitiveFromRegions: false,
   fugitiveBatchStageIndex: 7,

@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { BASE_PLAYER_SPEED, PLAYABLE_BOUNDS, STAGES } from "../../config/game-config";
-import type { CampaignWorld } from "../../config/world-creatures";
+import type { CampaignWorld, Creature } from "../../config/world-creatures";
 import { createPlayerCreature } from "./player-creature";
 
 export type PlayerUpgrades = { speed: number; pickupRadius: number };
@@ -21,6 +21,7 @@ export type PlayerSystemDependencies = {
   cloudTexture: Texture;
   getStageIndex: () => number;
   getVisualScale?: () => number;
+  getPlayerCreature: (world: CampaignWorld | null) => Creature | undefined,
   getWorld: () => CampaignWorld | null;
   getSpeedMultiplier?: () => number;
   getPickupRangeMultiplier?: () => number;
@@ -37,7 +38,7 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
   player.addChild(pickupIndicator, playerCloud, playerEvolution);
   deps.world.addChild(player);
   let legacyCloudVisible = false;
-  const creature = createPlayerCreature(player, deps.getWorld, deps.getStageIndex, (active) => {
+  const creature = createPlayerCreature(player, deps.getWorld, deps.getPlayerCreature, deps.getStageIndex, (active) => {
     playerEvolution.visible = !active;
     playerCloud.visible = !active && legacyCloudVisible;
     if (active) player.rotation = 0;

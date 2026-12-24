@@ -15,11 +15,14 @@ export type WorldEvolutionConfig = {
   portalEggRequirement: number | null;
 };
 
-const grassStages = Object.freeze(STAGES.slice(0, 10));
+const choiceThresholds = [5, 10, 18] as const;
+export const CREATURE_CHOICE_EGGS = choiceThresholds[0];
+const grassStages = Object.freeze(STAGES.slice(0, 10).map((stage, index) => ({
+  ...stage,
+  threshold: choiceThresholds[index] ?? stage.threshold,
+})));
 const WATER_WORLD_THRESHOLDS = [
-  0,
-  4,
-  14,
+  ...choiceThresholds,
   28,
   46,
   68,
@@ -93,23 +96,3 @@ export function getGlobalEvolutionLevel(
     );
   return previousEvolutionCount + localEvolutionLevel + 1;
 }
-
-/** Delivered eggs for forms 1 to 3 once the creature choice is on; the rest keep their thresholds. */
-const choiceThresholds = [5, 10, 18] as const;
-export const CREATURE_CHOICE_EGGS = choiceThresholds[0];
-
-function choiceProgress(world: LevelId) {
-  const config = WORLD_EVOLUTION_CONFIGS[world];
-  return {
-    thresholds: [...choiceThresholds, ...config.stages.slice(3).map((stage) => stage.threshold)],
-    portalEggRequirement: config.portalEggRequirement,
-  };
-}
-
-export const CREATURE_CHOICE_PROGRESS = {
-  "grass-world": choiceProgress("grass-world"),
-  "water-world": choiceProgress("water-world"),
-  "desert-world": choiceProgress("desert-world"),
-  "ice-world": choiceProgress("ice-world"),
-  "lava-world": choiceProgress("lava-world"),
-};

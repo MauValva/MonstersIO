@@ -6,7 +6,7 @@ import { SHARED_ASSET_MANIFEST } from "./assets/shared-assets";
 import { gridTextures } from "./art-textures";
 import { createUpgradeAssetLoader } from "./upgrade-assets";
 import { createLevelManager } from "./levels/level-manager";
-import { getPlayerCreature } from "./config/world-creatures";
+import { createCreatureSelection } from "./game/creature-selection";
 import { REGISTERED_WORLD_IDS, type LevelId } from "./levels/level-types";
 import { createSceneRuntime } from "./levels/scene-runtime";
 import { createGameSession } from "./game/game-session";
@@ -59,7 +59,6 @@ import {
   POST_EVOLUTION_OPPORTUNITY,
   OPENING_CHASE,
   GUIDANCE_CONFIG,
-  RIVALS_START_ACTIVE,
   SESSION_PACING_CONFIG,
   SPECIAL_EGG_CONFIG,
   STAGES,
@@ -207,7 +206,11 @@ async function bootstrap() {
   const hudTexture = assetRegistry.get("hudTexture");
   const featuresTexture = assetRegistry.get("featuresTexture");
   const evolutionUiTexture = assetRegistry.get("evolutionUiTexture");
-  const restoredWorld = savedGame ? normalizeWorldSave(savedGame.worlds[savedGame.activeWorld]) : null;
+  const selection = createCreatureSelection(Math.random, savedGame?.selections);
+  selection.ensureCards(initialWorldId);
+  const savedWorld = savedGame ? normalizeWorldSave(savedGame.worlds[initialWorldId]) : null;
+  const restoredWorld = savedWorld ? selection.restore(initialWorldId, savedWorld) : null;
+  if (restoredWorld) selection.chooseFirstIfReady(initialWorldId, restoredWorld.delivered);
   const milestones = createMilestoneTracker(
     savedGame?.milestones ??
       (savedGame && restoredWorld
@@ -554,6 +557,7 @@ async function bootstrap() {
     getStageIndex: () => progression.stageIndex,
     getVisualScale: () => progression.visualScale,
     getWorld: () => levelManager.activeId,
+    getPlayerCreature: selection.player,
     getSpeedMultiplier: () => powerUpManager.getModifiers().speedMultiplier,
     getPickupRangeMultiplier: () =>
       powerUpManager.getModifiers().pickupRangeMultiplier,
@@ -2316,6 +2320,7 @@ async function bootstrap() {
     getTime: () => time,
     getCarriedEggScale,
     getPlayerEvolution: () => progression.stageIndex + 1,
+    getRivals: selection.rivals,
     getRivalWorld: () => levelManager.activeId ?? undefined,
     isGuardEngaged: () => guardSystem.isEngaged(),
     onRivalGrowth: (position) => {
@@ -2492,7 +2497,7 @@ async function bootstrap() {
   });
   let pendingCreatureEvolution: number | undefined;
   function retainCreaturePoses() {
-    creaturePoses.retain(getPlayerCreature(levelManager.activeId), progression.stageIndex + 1, pendingCreatureEvolution);
+    creaturePoses.retain(selection.player(levelManager.activeId), progression.stageIndex + 1, pendingCreatureEvolution);
   }
   // Keep a clearly readable black remainder on every character preview. The
   // last eggs get a small visual boost, but the mask must never reach 100%:
@@ -4339,7 +4344,7 @@ async function bootstrap() {
   }
 
   function getEvolutionCreaturePose(index: number) {
-    const creature = getPlayerCreature(levelManager.activeId);
+    const creature = selection.player(levelManager.activeId);
     if (!creature || index >= progression.stages.length) return;
     return creaturePoses.get(creature, index + 1);
   }
@@ -4462,6 +4467,11 @@ async function bootstrap() {
     }
   }
 
+  function ensureNextCards() {
+    const next = campaignManager.getNextWorldId();
+    if (next && progression.isPortalActive) selection.ensureCards(next);
+  }
+
   function preloadNextWorld() {
     const id = campaignManager.getNextWorldId();
     if (id === null) return;
@@ -4506,6 +4516,7 @@ async function bootstrap() {
     if (campaignManager.getCurrentWorldId() === worldId) {
       return;
     }
+    selection.ensureCards(worldId);
     progression.prepareForNewWorld(getWorldEvolutionConfig(worldId));
     currency = 0;
     upgradePoints = 0;
@@ -4856,6 +4867,7 @@ async function bootstrap() {
     const enteredNextWorld = progression.state === "TRANSITIONING";
     if (!enteredNextWorld) {
       progression.completeEvolution(evolutionTarget);
+      ensureNextCards();
       // A large delivery can skip evolutions; the funnel still counts each one.
       const worldId = getActiveLevelDesign().worldId;
       for (let evolution = 2; evolution <= evolutionTarget + 1; evolution += 1) {
@@ -4886,6 +4898,7 @@ async function bootstrap() {
       // Upgrade Station keeps its normal visibility rule below: it appears
       // only when an upgrade is unlocked and the player has enough currency.
     }
+    saveProgress();
     sessionTelemetry.record(time, "EVOLUTION", "MACRO", String(evolutionTarget));
     lastEvolutionTime = time;
     redrawPlayer();
@@ -5154,7 +5167,13 @@ async function bootstrap() {
     retainCreaturePoses();
     getActiveTutorialSystem().enter();
     setTutorialTarget(getActiveTutorialTarget());
-    if (restoredFromSave) resumeLearnedProgress();
+    if (restoredFromSave) {
+      resumeLearnedProgress();
+      const delivery = progression.recordDelivery(0);
+      if (delivery.shouldEvolve) pendingEvolutionIndex = delivery.unlockedIndex;
+      ensureNextCards();
+    }
+    saveProgress();
     spawnInitialPowerUps();
   }
 
@@ -5186,6 +5205,7 @@ async function bootstrap() {
       activeWorld,
       completedWorlds: [...session.campaign.completedWorlds],
       milestones: milestones.reached,
+      selections: selection.snapshot(),
       worlds: {
         [activeWorld]: {
           delivered: progression.delivered,
@@ -5667,10 +5687,10 @@ async function bootstrap() {
         }
       }
     }
-    const { rivalsUnlockStageIndex, openingChase } = getActiveWorld();
+    const { openingChase } = getActiveWorld();
     const rivalsActive =
       !progression.isPortalCompleted &&
-      (RIVALS_START_ACTIVE || progression.stageIndex >= rivalsUnlockStageIndex);
+      Boolean(selection.player(levelManager.activeId));
     if (
       rivalsActive &&
       !firstEnemySeen &&
@@ -5910,7 +5930,14 @@ async function bootstrap() {
         depositEggOrigins = [];
         depositArrivals = [];
         depositing = false;
+        const chosen = selection.chooseFirstIfReady(campaignManager.getCurrentWorldId(), delivery.delivered);
+        if (chosen) {
+          retainCreaturePoses();
+          previewState = undefined;
+          saveProgress();
+        }
         if (delivery.shouldEvolve) {
+          if (chosen) redrawPlayer();
           pendingEvolutionIndex = delivery.unlockedIndex;
           evolutionDelayRemaining = DEPOSIT_FEEDBACK.evolutionDelay;
         } else {

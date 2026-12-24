@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { OPENING_CHASE, PLAYABLE_BOUNDS, FOLLOW_DISTANCE } from "../../config/game-config";
 import { canRivalBecomeKing, RIVAL_SETTINGS, RIVAL_STAGES, type RivalStage } from "../../config/rival-stages";
+import type { CampaignWorld, Creature } from "../../config/world-creatures";
 import type { Point } from "../../game/types";
 import type { WorldRivalLayout } from "../../levels/world-level-design";
 import { getRivalStage } from "./rival-stages";
@@ -64,7 +65,8 @@ export type EnemySystemDependencies = {
   getTime: () => number;
   getCarriedEggScale: () => number;
   getPlayerEvolution: () => number;
-  getRivalWorld: () => string | undefined;
+  getRivalWorld: () => CampaignWorld | undefined;
+  getRivals: (world: CampaignWorld) => readonly Creature[];
   onRivalGrowth: (position: Point) => void;
   getWorldInterest?: (enemyPosition: Point) => {
     position: Point;
@@ -176,7 +178,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     container.visible = false;
     return {
       container, body, eyes, art, crown, cloud, eggs: [], target: null, interestTarget: null,
-      view: createRivalView({ container, art, cloud, crown }, index),
+      view: createRivalView({ container, art, cloud, crown }, index, deps.getRivals),
       stage: getRivalStage("hatchling", deps.getPlayerEvolution(), 0),
       growthGlow, growthElapsed: null, homeBase, dazedUntil: 0, collected: 0, depositing: false,
     };

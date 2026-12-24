@@ -78,7 +78,6 @@ export function createLayeredWorld(
     tutorial: { worldId, enabled: false, objectives: [] },
     sign: last ? null : { evolutionCount: 10, refreshOnEntry: true },
     openingChase: false,
-    rivalsUnlockStageIndex: 0,
     upgradeTutorial: false,
     eggVisualScale: getStageVisualScale,
     lateEggSpawn: { fromStageIndex: 6, extraEggs: 16, extraPerZone: 2, unchangedZone: design.eggs.spawnZones[0].name },

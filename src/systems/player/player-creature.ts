@@ -1,6 +1,6 @@
 import type { Container } from "pixi.js";
 import { getRivalArtDirectory, PLAYER_CREATURE_EVOLUTIONS } from "../../assets";
-import { getPlayerCreature, type CampaignWorld, type Creature } from "../../config/world-creatures";
+import { type CampaignWorld, type Creature } from "../../config/world-creatures";
 import {
   createAnimatedCreature, forgetAnimatedCreatureResource, loadAnimatedCreature,
 } from "../creatures/animated-creature";
@@ -10,6 +10,7 @@ const defaultResources = { load: loadAnimatedCreature, forget: forgetAnimatedCre
 export function createPlayerCreature(
   player: Container,
   getWorld: () => CampaignWorld | null,
+  getPlayerCreature: (world: CampaignWorld | null) => Creature | undefined,
   getStageIndex: () => number,
   setActive: (active: boolean) => void,
   resources = defaultResources,
