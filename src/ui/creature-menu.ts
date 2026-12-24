@@ -8,7 +8,7 @@ const menu = {
   veil: 0x071a33, opacity: 0.62, fade: 120,
   area: 11500, center: 119, shadow: 6, shadowColor: "#6ba3bf",
   entry: 240, stagger: 60, rise: 40, start: 0.8, overshoot: 1.04, settle: 0.75,
-  lock: 400, highlight: 100, lift: 8, bob: 2, cycle: 800,
+  lock: 400, highlight: 100, lift: 8, arrowGap: 2, bob: 2, cycle: 800,
   press: 60, shrink: 0.94, flight: 350, growth: 1.08,
 };
 
@@ -47,7 +47,7 @@ async function loadShell(path: string) {
   const offset = svg.querySelector("#cartao")!.getAttribute("transform");
   arrow?.remove();
   const body = svg.documentElement.outerHTML;
-  const shift = Number(offset?.match(/-?\d+/)?.[0] ?? 0);
+  const shift = Number(offset?.match(/-?\d+(?=\))/)?.[0] ?? 0);
   if (!arrow) return { body, windowPath, shift };
   svg.querySelectorAll("g").forEach((group) => group.remove());
   svg.documentElement.append(arrow);
@@ -226,7 +226,7 @@ export function openCreatureMenu(
       card.body.y = -menu.top + y - shift;
       const bob = menu.bob * Math.sin(card.idle * Math.PI * 2 / menu.cycle);
       card.arrow.alpha = card.focus;
-      card.arrow.y = -menu.top - menu.lift - menu.bob * (1 - card.focus) - bob;
+      card.arrow.y = -menu.top - menu.lift - menu.arrowGap - menu.bob * (1 - card.focus) - bob;
       card.shadow.y = y;
       card.shadow.alpha = chosen ? 1 - flight : 1;
       card.animal.position.set(menu.width / 2, menu.center + y);
