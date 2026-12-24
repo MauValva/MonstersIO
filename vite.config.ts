@@ -3,6 +3,8 @@ import { gzipSync } from "node:zlib";
 import { defineConfig } from 'vite';
 import {
   GAME_ASSETS,
+  CREATURE_MENU_SHELLS,
+  CREATURE_MENU_POSES,
   CREATURE_ANIMATION_EXTENSION,
   DESERT_WORLD_OBJECT_ASSETS,
   ICE_WORLD_OBJECT_ASSETS,
@@ -26,6 +28,8 @@ import { packCreatureAnimation } from "./src/systems/creatures/creature-pack";
 
 export const BUILD_ASSET_PATHS = [...new Set([
   ...Object.values(GAME_ASSETS),
+  ...CREATURE_MENU_SHELLS,
+  ...Object.values(CREATURE_MENU_POSES),
   ...GUARD_CRAB_ASSETS,
   ...PLAYER_CREATURE_ASSETS,
   ...RIVAL_ART_ASSETS,

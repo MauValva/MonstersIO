@@ -139,3 +139,11 @@ export const WATER_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWor
 export const DESERT_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('DesertWorld/v3/objetos', WORLD_OBJECT_NAMES);
 export const ICE_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('IceWorld/v3/objetos', WORLD_OBJECT_NAMES);
 export const LAVA_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('LavaWorld/v3/objetos', WORLD_OBJECT_NAMES.filter((name) => !name.startsWith('placa-')));
+
+const menuDirectory = "./assets/ui/creature-menu";
+export const CREATURE_MENU_SHELLS = ["normal", "destaque", "apertado"].map(
+  (state) => `${menuDirectory}/b-${state}.svg`,
+);
+export const CREATURE_MENU_POSES = Object.fromEntries(
+  Object.values(WORLD_CREATURES).flat().map((creature) => [creature, `${menuDirectory}/${creature}.webp`]),
+) as Record<Creature, string>;
