@@ -116,7 +116,7 @@ export const LAVA_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('LavaWorld
 
 const menuDirectory = "./assets/ui/creature-menu";
 export const CREATURE_MENU_SHELLS = ["normal", "destaque", "apertado"].map(
-  (state) => `${menuDirectory}/b-${state}.svg`,
+  (state) => `${menuDirectory}/a-${state}.svg`,
 );
 export const CREATURE_MENU_POSES = Object.fromEntries(
   Object.values(WORLD_CREATURES).flat().map((creature) => [creature, `${menuDirectory}/${creature}.webp`]),

@@ -6,10 +6,10 @@ const menu = {
   width: 200, height: 240, top: 40, bottom: 10, maxScale: 1.7,
   margin: 12, horizontalPadding: 40, gap: 0.09, minGap: 8,
   veil: 0x071a33, opacity: 0.62, fade: 120,
-  area: 9400, maxHeight: 125, center: 143, shadow: 6, shadowColor: "#6fb3a3",
-  entry: 240, stagger: 60, start: 0.6, overshoot: 1.04, settle: 0.75,
-  lock: 400, highlight: 100, lift: 8, open: 17, bob: 3, cycle: 800,
-  press: 60, shrink: 0.94, flight: 350, jump: 80,
+  area: 11500, center: 119, shadow: 6, shadowColor: "#6ba3bf",
+  entry: 240, stagger: 60, rise: 40, start: 0.8, overshoot: 1.04, settle: 0.75,
+  lock: 400, highlight: 100, lift: 8, bob: 2, cycle: 800,
+  press: 60, shrink: 0.94, flight: 350, growth: 1.08,
 };
 
 type Trio = readonly [Creature, Creature, Creature];
@@ -36,21 +36,22 @@ async function loadPose(name: Creature) {
   let area = 0;
   for (let index = 3; index < pixels.length; index += 4) if (pixels[index]) area++;
   if (!area) throw new Error(`Pose vazia: ${name}`);
-  const scale = Math.min(Math.sqrt(menu.area / area), menu.maxHeight / image.height);
+  const scale = Math.sqrt(menu.area / area);
   return { name, image, scale };
 }
 
 async function loadShell(path: string) {
   const svg = new DOMParser().parseFromString(await (await load(path)).text(), "image/svg+xml");
-  const lid = svg.querySelector("#tampa")!;
+  const arrow = svg.querySelector("#seta");
   const windowPath = new Path2D(svg.querySelector("#janela path")!.getAttribute("d")!);
   const offset = svg.querySelector("#cartao")!.getAttribute("transform");
-  lid.remove();
+  arrow?.remove();
   const body = svg.documentElement.outerHTML;
+  const shift = Number(offset?.match(/-?\d+/)?.[0] ?? 0);
+  if (!arrow) return { body, windowPath, shift };
   svg.querySelectorAll("g").forEach((group) => group.remove());
-  lid.removeAttribute("transform");
-  svg.documentElement.append(lid);
-  return { body, lid: svg.documentElement.outerHTML, windowPath, shift: Number(offset?.match(/-?\d+/)?.[0] ?? 0) };
+  svg.documentElement.append(arrow);
+  return { body, arrow: svg.documentElement.outerHTML, windowPath, shift };
 }
 
 export async function preloadCreatureMenu(creatures: Trio) {
@@ -74,7 +75,7 @@ function raster(svg: string, density: number) {
 function makeCard(pose: Resources["poses"][number], windowPath: Path2D) {
   const root = new Container();
   const body = new Sprite();
-  const lid = new Sprite();
+  const arrow = new Sprite();
   const animal = new Sprite(Texture.from(pose.image));
   animal.anchor.set(0.5);
   const canvas = document.createElement("canvas");
@@ -89,9 +90,9 @@ function makeCard(pose: Resources["poses"][number], windowPath: Path2D) {
   context.fillStyle = menu.shadowColor;
   context.fillRect(0, 0, menu.width, menu.height);
   const shadow = new Sprite(Texture.from(canvas));
-  root.addChild(body, shadow, animal, lid);
+  root.addChild(body, shadow, animal, arrow);
   root.pivot.set(menu.width / 2, menu.height);
-  return { root, body, lid, shadow, animal, pose, focus: 0 };
+  return { root, body, arrow, shadow, animal, pose, focus: 0, idle: 0 };
 }
 
 function entry(time: number) {
@@ -163,7 +164,10 @@ export function openCreatureMenu(
 
   async function redraw() {
     const version = ++generation;
-    const images = resources.shells.flatMap(({ body, lid }) => [raster(body, density), raster(lid, density)]);
+    const images = resources.shells.map(({ body }) => raster(body, density));
+    const arrow = resources.shells[1].arrow;
+    if (!arrow) throw new Error("Destaque sem seta");
+    images.push(raster(arrow, density));
     await Promise.all(images.map((image) => image.decode()));
     if (version !== generation) return;
     const previous = textures;
@@ -193,41 +197,49 @@ export function openCreatureMenu(
   }
 
   function animate(delta: number) {
-    const press = clamp((elapsed - chosenAt) / menu.press);
-    const flight = clamp((elapsed - chosenAt - menu.press) / menu.flight);
+    const sinceChoice = selected < 0 ? 0 : elapsed - chosenAt;
+    const press = clamp(sinceChoice / menu.press);
+    const flight = clamp((sinceChoice - menu.press) / menu.flight);
     cards.forEach((card, index) => {
       const chosen = selected === index;
       const active = selected < 0 && index === focus;
       const target = active ? 1 : 0;
+      card.idle = active && card.focus === 1 ? card.idle + delta : 0;
       card.focus += Math.sign(target - card.focus) * Math.min(Math.abs(target - card.focus), delta / menu.highlight);
       const state = chosen ? 2 : card.focus > 0 ? 1 : 0;
-      const factor = entry(elapsed - menu.stagger * index) * (selected < 0 || chosen ? 1 : 1 - flight);
+      const time = elapsed - menu.stagger * index;
+      const rise = menu.rise * (1 - clamp(time / menu.entry));
+      card.root.pivot.y = menu.height - rise;
+      const factor = entry(time) * (chosen ? 1 + (menu.growth - 1) * flight : 1 - flight);
       card.root.scale.set(scale * factor);
       card.root.visible = factor > 0 && textures.length > 0;
       if (!card.root.visible) return;
-      card.body.texture = textures[state * 2];
-      card.lid.texture = textures[state * 2 + 1];
-      for (const sprite of [card.body, card.lid]) {
+      card.body.texture = textures[state];
+      card.arrow.visible = state === 1;
+      card.arrow.texture = textures[resources.shells.length];
+      for (const sprite of [card.body, card.arrow]) {
         sprite.width = menu.width;
         sprite.height = fullHeight;
       }
       const { shift } = resources.shells[state];
       const y = chosen ? shift * press : -menu.lift * card.focus;
       card.body.y = -menu.top + y - shift;
-      card.lid.y = -menu.top + y - card.focus * (menu.open + menu.bob * Math.sin(elapsed * Math.PI * 2 / menu.cycle))
-        - (chosen ? menu.jump * flight : 0);
+      const bob = menu.bob * Math.sin(card.idle * Math.PI * 2 / menu.cycle);
+      card.arrow.alpha = card.focus;
+      card.arrow.y = -menu.top - menu.lift - menu.bob * (1 - card.focus) - bob;
       card.shadow.y = y;
       card.shadow.alpha = chosen ? 1 - flight : 1;
       card.animal.position.set(menu.width / 2, menu.center + y);
       card.animal.scale.set(card.pose.scale * (chosen ? 1 - (1 - menu.shrink) * press : 1));
       if (chosen) {
         const point = destination();
-        card.animal.x += (point.x - card.root.x) * flight / scale;
-        card.animal.y += (point.y - card.root.y + (menu.height - card.animal.y) * scale) * flight / scale;
-        card.body.alpha = card.lid.alpha = 1 - flight;
+        const flightScale = scale * factor;
+        card.animal.x += (point.x - card.root.x) * flight / flightScale;
+        card.animal.y += (point.y - card.root.y + (menu.height - card.animal.y) * flightScale) * flight / flightScale;
+        card.body.alpha = 1 - flight;
       }
     });
-    veil.alpha = menu.opacity * clamp(elapsed / menu.fade) * (selected < 0 ? 1 : 1 - flight);
+    veil.alpha = menu.opacity * clamp(elapsed / menu.fade) * (1 - flight);
     if (selected >= 0 && flight === 1) finish();
   }
 
@@ -235,7 +247,6 @@ export function openCreatureMenu(
     generation++;
     listeners.abort();
     app.ticker.remove(update);
-
     textures.forEach((texture) => texture.destroy(true));
     for (const card of cards) {
       card.animal.texture.destroy(true);
