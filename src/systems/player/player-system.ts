@@ -37,9 +37,9 @@ const INITIAL_PLAYER_UPGRADES: Readonly<PlayerUpgrades> = {
 export type PlayerSystemDependencies = {
   world: Container;
   evolutionFrames: Texture[];
-  waterWorldEvolutionFrames?: Texture[];
+  waterWorldEvolutionFrames?: () => Texture[];
   cloudTexture: Texture;
-  waterWorldCloudTexture?: Texture;
+  waterWorldCloudTexture?: () => Texture;
   getStageIndex: () => number;
   getVisualScale?: () => number;
   getWaterWorldActive?: () => boolean;
@@ -148,8 +148,8 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     const stage = STAGES[Math.min(stageIndex, STAGES.length - 1)];
     const stageScale = deps.getVisualScale?.() ?? stage.scale;
     const waterWorldActive = deps.getWaterWorldActive?.() ?? false;
-    const evolutionFrames = waterWorldActive && deps.waterWorldEvolutionFrames?.length
-      ? deps.waterWorldEvolutionFrames
+    const evolutionFrames = waterWorldActive
+      ? deps.waterWorldEvolutionFrames?.() ?? deps.evolutionFrames
       : deps.evolutionFrames;
     const evolutionIndex = stageIndex;
     const isFourthEvolution = !waterWorldActive && stageIndex === 3;
@@ -207,7 +207,7 @@ export function createPlayerSystem(deps: PlayerSystemDependencies) {
     }
     const waterCloudEvolution = waterWorldActive && (stageIndex === 1 || stageIndex === 6);
     playerCloud.texture = waterCloudEvolution
-      ? deps.waterWorldCloudTexture ?? deps.cloudTexture
+      ? deps.waterWorldCloudTexture?.() ?? deps.cloudTexture
       : deps.cloudTexture;
     if (waterCloudEvolution && deps.waterWorldCloudTexture) {
       const cloudWidth = 118 * CLOUD_SIZE_MULTIPLIER * stageScale * WATER_WORLD_CLOUD_SCALE;

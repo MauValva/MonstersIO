@@ -15,6 +15,8 @@ const CHROME =
 const SAVE_KEY = "monster-io-pixi.save.v1";
 const VISIBLE_WITHIN_MS = 4000;
 const LOADED_WITHIN_MS = 20000;
+const CROSSED_WITHIN_MS = 15000;
+const CROSSING_SETTLES_MS = 2500;
 // A blank screen is one flat colour; any real frame varies far more than this.
 const BLANK_DEVIATION = 2;
 
@@ -34,6 +36,11 @@ const cases = ["grass-world", "water-world"].flatMap((world) => [
   ...Object.entries(POINTS).map(([name, point]) => ({ world, name, point, stage: 3 })),
   { world, name: "portal open", point: [3000, 3500], stage: 9, state: "PORTAL_ACTIVE" },
 ]);
+// Carried eggs beside the nest must not be delivered while the portal is crossed.
+cases.push({
+  world: "grass-world", name: "portal crossing with eggs", point: [3000, 3500], stage: 9,
+  state: "TRANSITIONING", arrivesIn: "water-world",
+});
 
 const createSave = ({ world, point: [x, y], stage, state = "EVOLVING" }) =>
   JSON.stringify({
@@ -132,6 +139,24 @@ try {
     const { channels } = await sharp(Buffer.from(data, "base64")).stats();
     return channels.every((channel) => channel.stdev < BLANK_DEVIATION);
   };
+  const hasArrived = async (world) => {
+    const { result } = await send("Runtime.evaluate", {
+      expression: `localStorage.getItem("${SAVE_KEY}")`,
+    });
+    const save = JSON.parse(result.value);
+    const { progressionState, stageIndex } = save.worlds[save.activeWorld];
+    return save.activeWorld === world && progressionState === "EVOLVING" && stageIndex === 0;
+  };
+  const crossesTo = async (world) => {
+    const start = Date.now();
+    while (!(await hasArrived(world))) {
+      if (Date.now() - start > CROSSED_WITHIN_MS) return false;
+      await sleep(200);
+    }
+    // The end of the animation changes the state once more.
+    await sleep(CROSSING_SETTLES_MS);
+    return hasArrived(world);
+  };
   await send("Runtime.enable");
   await send("Page.enable");
   await send("Fetch.enable", { patterns: [{ urlPattern: "*game-cdn.poki.com*" }] });
@@ -156,6 +181,7 @@ try {
         blank = await isBlank();
       }
       result = blank ? "BLANK" : `visible in ${Date.now() - start} ms`;
+      if (!blank && test.arrivesIn && !(await crossesTo(test.arrivesIn))) result = "did not cross";
     }
     const failed = !result.startsWith("visible") || errors.length > 0;
     if (failed) failures += 1;
