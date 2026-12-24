@@ -16,7 +16,7 @@ const { createPlayerCreature } = await import("../src/systems/player/player-crea
 const { createPlayerCreaturePoses } = await import("../src/systems/player/player-creature-pose.ts");
 const { createCreatureSelection } = await import("../src/game/creature-selection.ts");
 const { createRivalView } = await import("../src/systems/enemies/rival-view.ts");
-const { CREATURE_MENU_POSES, CREATURE_ANIMATION_EXTENSION, PLAYER_CREATURE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
+const { CREATURE_MENU_POSES, CREATURE_ANIMATION_EXTENSION, PLAYER_CREATURE_ASSETS, PLAYER_CREATURE_EVOLUTIONS } = await import("../src/assets.ts");
 const { DESERT_WORLD } = await import("../src/levels/desert/desert-level.ts");
 const { ICE_WORLD } = await import("../src/levels/ice/ice-level.ts");
 const { LAVA_WORLD } = await import("../src/levels/lava/lava-level.ts");
@@ -166,8 +166,12 @@ for (const level of [DESERT_WORLD, ICE_WORLD, LAVA_WORLD]) {
   assert.equal(level.rivalVisuals.hideCloud, true);
   assert.equal(level.rivalVisuals.cloudTextures, undefined);
 }
-assert.deepEqual([...RIVAL_ART_ASSETS].sort(),
-  requestedFiles.filter((file) => !PLAYER_CREATURE_ASSETS.includes(file)).sort());
+const everyForm = Object.keys(CREATURE_MENU_POSES).flatMap((creature) =>
+  Array.from({ length: PLAYER_CREATURE_EVOLUTIONS }, (_, index) => `./assets/creatures/${creature}/evo${index + 1}`));
+assert.equal(everyForm.length, 110);
+assert.deepEqual([...PLAYER_CREATURE_ASSETS].sort(),
+  ["./assets/creatures/slime/evo1", ...everyForm].flatMap((stem) =>
+    [CREATURE_ANIMATION_EXTENSION, ".json", ".webp"].map((extension) => stem + extension)).sort());
 for (const file of requestedFiles) {
   const source = file.endsWith(CREATURE_ANIMATION_EXTENSION)
     ? file.slice(0, -CREATURE_ANIMATION_EXTENSION.length) + ".anim.json"

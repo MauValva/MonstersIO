@@ -4,12 +4,6 @@ export const CAMPAIGN_WORLDS = [
 
 export type CampaignWorld = (typeof CAMPAIGN_WORLDS)[number];
 
-export const ANIMATED_RIVAL_WORLDS = [
-  "grass-world", "water-world", "desert-world", "ice-world", "lava-world",
-] as const satisfies readonly CampaignWorld[];
-
-export const ANIMATED_PLAYER_WORLDS = ["grass-world", "water-world", "desert-world", "ice-world", "lava-world"] as const satisfies readonly CampaignWorld[];
-
 export const WORLD_CREATURES = {
   "grass-world": ["abelha", "leao", "rinoceronte"],
   "water-world": ["polvo", "axolote"],

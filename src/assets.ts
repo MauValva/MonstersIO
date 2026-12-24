@@ -1,6 +1,4 @@
-import { getRivalArtStages } from "./config/rival-stages";
-import { ANIMATED_PLAYER_WORLDS, ANIMATED_RIVAL_WORLDS, RIVAL_STAGE_EVOLUTIONS, WORLD_CREATURES, type Creature } from "./config/world-creatures";
-import { getRivalCast } from "./systems/creatures/rival-cast";
+import { WORLD_CREATURES, type Creature } from "./config/world-creatures";
 
 // Shared by the loader and production build: originals stay in public/assets.
 export const ORIGINAL_ASSETS = {
@@ -27,10 +25,11 @@ export function getCreatureAnimationPath(stem: string) {
 }
 
 export const SLIME_DIRECTORY = "./assets/creatures/slime";
+// Any creature can be chosen or drawn in any world, so all forms are published.
 export const PLAYER_CREATURE_ASSETS = [
   ...[".webp", ".json", CREATURE_ANIMATION_EXTENSION].map((extension) => `${SLIME_DIRECTORY}/evo1${extension}`),
-  ...ANIMATED_PLAYER_WORLDS.flatMap((world) => {
-    const directory = getRivalArtDirectory(WORLD_CREATURES[world][0]);
+  ...Object.values(WORLD_CREATURES).flat().flatMap((creature) => {
+    const directory = getRivalArtDirectory(creature);
     return Array.from({ length: PLAYER_CREATURE_EVOLUTIONS }, (_, index) => {
       const stem = `${directory}/evo${index + 1}`;
       return [getCreatureAnimationPath(stem), `${stem}.json`, `${stem}.webp`];
@@ -41,17 +40,6 @@ export const PLAYER_CREATURE_ASSETS = [
 export function getRivalArtDirectory(creature: Creature) {
   return `./assets/creatures/${creature}`;
 }
-
-const animatedRivalAssets = ANIMATED_RIVAL_WORLDS.flatMap((world) =>
-  getRivalCast(world).flatMap((creature, index) =>
-    getRivalArtStages(index).flatMap((stage) => {
-      const stem = `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS[stage]}`;
-      return [getCreatureAnimationPath(stem), `${stem}.json`, `${stem}.webp`];
-    }),
-  ),
-);
-export const RIVAL_ART_ASSETS = [...new Set(animatedRivalAssets)]
-  .filter((path) => !PLAYER_CREATURE_ASSETS.includes(path));
 
 export const GUARD_CRAB_DIRECTORY = "./assets/creatures/caranguejo";
 export const GUARD_CRAB_ASSETS = [".webp", ".json", CREATURE_ANIMATION_EXTENSION].map(
