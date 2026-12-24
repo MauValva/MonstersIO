@@ -4,6 +4,9 @@ import { defineConfig } from 'vite';
 import {
   GAME_ASSETS,
   CREATURE_ANIMATION_EXTENSION,
+  DESERT_WORLD_OBJECT_ASSETS,
+  DESERT_WORLD_SCENERY_ASSETS,
+  getPlayerFallbackPath,
   GUARD_CRAB_ASSETS,
   PLAYER_CREATURE_ASSETS,
   RIVAL_ART_ASSETS,
@@ -13,6 +16,7 @@ import {
   GRASS_WORLD_SCENE_ASSETS,
   GRASS_WORLD_SCENERY_ASSETS,
 } from './src/assets';
+import { WORLD_CREATURES } from "./src/config/world-creatures";
 import { WATER_SCENERY_MANIFEST, WATER_WORLD_ASSET_MANIFEST } from './src/levels/water/water-assets';
 import { packCreatureAnimation } from "./src/systems/creatures/creature-pack";
 
@@ -28,6 +32,9 @@ export const BUILD_ASSET_PATHS = [...new Set([
   ...Object.values(GRASS_WORLD_OBJECT_ASSETS),
   ...WATER_WORLD_ASSET_MANIFEST.assets.map(({ path }) => path),
   ...WATER_SCENERY_MANIFEST.assets.map(({ path }) => path),
+  ...Object.values(DESERT_WORLD_SCENERY_ASSETS),
+  ...Object.values(DESERT_WORLD_OBJECT_ASSETS),
+  getPlayerFallbackPath(WORLD_CREATURES["desert-world"][0]),
 ])];
 
 function isPackedAnimation(path: string) {

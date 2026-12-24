@@ -9,6 +9,7 @@ import sharp from "sharp";
 const WORLD_FOLDERS = {
   grass: "GrassWorld/v3",
   water: "WaterWorld/v3",
+  desert: "DesertWorld/v3",
 };
 const WEBP = { quality: 88, alphaQuality: 95, effort: 6 };
 // Pixels per world unit. The repeating ground is large, so it stays at 1x.

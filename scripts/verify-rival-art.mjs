@@ -26,6 +26,7 @@ DOMAdapter.set({ ...DOMAdapter.get(), createCanvas: () => ({ getContext: () => n
 const grass = "grass-world";
 const water = "water-world";
 const desert = "desert-world";
+const ice = "ice-world";
 const expected = [["hatchling", 2], ["adult", 5], ["boss", 8], ["king", 9]];
 const world = new Container();
 
@@ -99,7 +100,7 @@ assert.equal(lion.crown.rotation, 0, "the crown stays upright");
 
 const rhino = makeRival(1);
 rhino.view.setLegacyCloudVisible(false);
-rhino.view.refresh(desert, "boss");
+rhino.view.refresh(ice, "boss");
 assert.equal(rhino.requests.length, 0);
 assert.equal(rhino.cloud.visible, false);
 for (const [stage] of expected.slice(0, -1)) rhino.view.refresh(grass, stage);
@@ -116,7 +117,17 @@ assert.deepEqual(axolotl.requests.map(({ directory, evolution }) => [directory, 
   [2, 5, 8, 9].map((evolution) => ["./assets/creatures/axolote", evolution]));
 assert.deepEqual(bee.requests.map(({ directory, evolution }) => [directory, evolution]),
   [2, 5, 8].map((evolution) => ["./assets/creatures/abelha", evolution]));
-const requestedFiles = [...lion.requests, ...rhino.requests, ...axolotl.requests, ...bee.requests].flatMap(({ directory, evolution }) =>
+const eagle = makeRival(0);
+const octopus = makeRival(1);
+for (const [stage] of expected) {
+  eagle.view.refresh(desert, stage);
+  octopus.view.refresh(desert, stage);
+}
+assert.deepEqual(eagle.requests.map(({ directory, evolution }) => [directory, evolution]),
+  [2, 5, 8, 9].map((evolution) => ["./assets/creatures/aguia", evolution]));
+assert.deepEqual(octopus.requests.map(({ directory, evolution }) => [directory, evolution]),
+  [2, 5, 8].map((evolution) => ["./assets/creatures/polvo", evolution]));
+const requestedFiles = [...lion.requests, ...rhino.requests, ...axolotl.requests, ...bee.requests, ...eagle.requests, ...octopus.requests].flatMap(({ directory, evolution }) =>
   [CREATURE_ANIMATION_EXTENSION, ".json", ".webp"].map((ext) => `${directory}/evo${evolution}${ext}`));
 assert.deepEqual([...RIVAL_ART_ASSETS].sort(), requestedFiles.filter((file) => !PLAYER_CREATURE_ASSETS.includes(file)).sort());
 for (const file of requestedFiles) {
@@ -136,6 +147,7 @@ for (const file of [...requestedFiles, ...PLAYER_CREATURE_ASSETS]) assert.ok(pub
 assert.equal(published.size, BUILD_ASSET_PATHS.length);
 assert.ok([...published].every((path) => !path.endsWith(".anim.json")));
 assert.ok(published.has("assets/creatures/polvo/evo1-idle.webp"));
+assert.ok(published.has("assets/creatures/escorpiao/evo1-idle.webp"));
 assert.ok([...published].every((path) => !path.includes("WaterWorld_Evolution_")));
 const shadows = createActorShadows(world);
 const lionShadow = lion.view.getShadow(0, 9);
@@ -143,7 +155,7 @@ const rhinoShadow = rhino.view.getShadow(0, 9);
 shadows.update([], [lionShadow, rhinoShadow]);
 assert.ok(lionShadow.shadow.parent);
 assert.equal(rhinoShadow.shadow.parent, lionShadow.shadow.parent);
-rhino.view.refresh(desert, "boss");
+rhino.view.refresh(ice, "boss");
 assert.equal(rhinoShadow.shadow.parent, null, "leaving the world detaches the posed shadow");
 assert.equal(rhinoShadow.source.parent, null);
 assert.equal(rhino.art.visible, true);
@@ -161,7 +173,7 @@ assertLegacy(delayed);
 delayed.view.refresh(grass, "adult");
 assert.equal(delayed.requests.length, 3, "a failed stage does not retry each frame");
 delayed.view.refresh(grass, "boss");
-delayed.view.refresh(desert, "boss");
+delayed.view.refresh(ice, "boss");
 await complete(delayed.requests[2]);
 assertLegacy(delayed);
 delayed.view.refresh(grass, "boss");
@@ -194,12 +206,13 @@ await complete(pendingCrossing.requests[0]);
 assertLegacy(pendingCrossing);
 await complete(pendingCrossing.requests[2], false);
 assertLegacy(pendingCrossing);
-console.log("Rival art: grass and water casts, fallback, cache, stale responses, publication, crown and shadows passed");
+console.log("Rival art: grass, water and desert casts, fallback, cache, stale responses, publication, crown and shadows passed");
 
 
 assert.equal(getPlayerCreature(grass), "abelha");
 assert.equal(getPlayerCreature(water), "polvo");
-assert.equal(getPlayerCreature(desert), undefined);
+assert.equal(getPlayerCreature(desert), "escorpiao");
+assert.equal(getPlayerCreature(ice), undefined);
 
 const playerContainer = new Container();
 const playerRequests = [];

@@ -93,13 +93,16 @@ const SCENERY_NAMES = [
 
 export const GRASS_WORLD_SCENERY_ASSETS = sceneryAssets('GrassWorld/v3', SCENERY_NAMES);
 
-export const WATER_WORLD_SCENERY_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWorld/v3', [
+const FULL_SCENERY_NAMES = [
   ...SCENERY_NAMES,
   'ninho',
   'ninho-sombra',
   'portal',
   'portal-sombra',
-]);
+] as const;
+
+export const WATER_WORLD_SCENERY_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWorld/v3', FULL_SCENERY_NAMES);
+export const DESERT_WORLD_SCENERY_ASSETS = /* @__PURE__ */ sceneryAssets('DesertWorld/v3', FULL_SCENERY_NAMES);
 
 const WORLD_OBJECT_NAMES = [
   'base-melhorias',
@@ -120,3 +123,4 @@ const WORLD_OBJECT_NAMES = [
 
 export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', WORLD_OBJECT_NAMES);
 export const WATER_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWorld/v3/objetos', WORLD_OBJECT_NAMES);
+export const DESERT_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('DesertWorld/v3/objetos', WORLD_OBJECT_NAMES);
