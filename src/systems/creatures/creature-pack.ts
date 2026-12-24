@@ -190,6 +190,22 @@ function unpackDocument(input: ArrayBuffer | Uint8Array): unknown {
   return document;
 }
 
+export async function decompressCreatureAnimation(input: ArrayBuffer): Promise<Uint8Array> {
+  const bytes = new Uint8Array(input);
+  // An HTTP server may have already removed the gzip wrapper.
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
+  if (typeof DecompressionStream === "function") {
+    const stream = new Blob([input]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  const { gunzipSync } = await import("fflate");
+  return gunzipSync(bytes);
+}
+
+export async function decodeCreatureAnimation(input: ArrayBuffer) {
+  return decodePackedCreature(await decompressCreatureAnimation(input));
+}
+
 export function decodePackedCreature(input: ArrayBuffer | Uint8Array) {
   return decodeCreatureData(unpackDocument(input), (value, stride, unit, path) => {
     if (!(value instanceof MeshBlock)) return;

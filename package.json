@@ -20,6 +20,7 @@
     "test:mine-clearance": "node scripts/verify-mine-clearance.mjs"
   },
   "dependencies": {
+    "fflate": "^0.8.4",
     "pixi.js": "^8.14.0"
   },
   "devDependencies": {

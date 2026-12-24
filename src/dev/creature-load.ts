@@ -1,6 +1,6 @@
 import { Assets, type Application } from "pixi.js";
 import { getCreatureAnimationPath } from "../assets";
-import { decodePackedCreature } from "../systems/creatures/creature-pack";
+import { decodeCreatureAnimation } from "../systems/creatures/creature-pack";
 import { CreatureView, loadCreatureResource } from "../systems/creatures/creature-view";
 
 const BENCHMARK = { maxCopies: 40, warmup: 60, samples: 300, width: 960, height: 640, dt: 1 / 60 };
@@ -36,7 +36,7 @@ async function measureResource(bicho: string, evo: number) {
   if (!response.ok) throw new Error(`Falha ao ler ${animation}: HTTP ${response.status}`);
   const raw = await response.arrayBuffer();
   const decodeStarted = performance.now();
-  decodePackedCreature(raw);
+  await decodeCreatureAnimation(raw);
   return { resource, loadMs, decodeMs: performance.now() - decodeStarted };
 }
 

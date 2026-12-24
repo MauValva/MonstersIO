@@ -2,7 +2,7 @@ import { Assets, Container, Matrix, Mesh, MeshGeometry, Rectangle, Sprite, Textu
 import { getCreatureAnimationPath } from "../../assets";
 import { CREATURE_CHANNELS, getCreatureClip } from "./creature-data";
 import type { CreatureClipName, CreatureData } from "./creature-data";
-import { decodePackedCreature } from "./creature-pack";
+import { decodeCreatureAnimation } from "./creature-pack";
 import { alignSpinForBlend, blendPose, buildMatrices, clampClipCycles, partAlpha, sampleChannels, sampleVertices } from "./creature-pose";
 
 const BLEND_SECONDS = 0.15;
@@ -25,7 +25,7 @@ async function fetchAsset(url: string): Promise<Response> {
 export async function loadCreatureResource(directory: string, evolution: number): Promise<CreatureResource> {
   const stem = `${directory.replace(/\/$/, "")}/evo${evolution}`;
   const [data, manifest, atlas] = await Promise.all([
-    fetchAsset(getCreatureAnimationPath(stem)).then(async (response) => decodePackedCreature(await response.arrayBuffer())),
+    fetchAsset(getCreatureAnimationPath(stem)).then(async (response) => decodeCreatureAnimation(await response.arrayBuffer())),
     fetchAsset(`${stem}.json`).then((response) => response.json()),
     Assets.load<Texture>(`${stem}.webp`),
   ]);

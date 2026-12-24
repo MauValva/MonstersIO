@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { gzipSync } from "node:zlib";
 import { defineConfig } from 'vite';
 import {
   GAME_ASSETS,
@@ -39,7 +40,7 @@ function readGameAsset(path: string): Uint8Array {
     : path;
   const source = new URL(`./public/${sourcePath}`, import.meta.url);
   return isPackedAnimation(path)
-    ? packCreatureAnimation(JSON.parse(readFileSync(source, "utf8")))
+    ? gzipSync(packCreatureAnimation(JSON.parse(readFileSync(source, "utf8"))), { level: 9 })
     : readFileSync(source);
 }
 

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { decodeCreatureData } from "../src/systems/creatures/creature-data.ts";
 
 registerHooks({
@@ -10,7 +11,7 @@ registerHooks({
     return nextResolve(specifier === "./creature-data" ? "./creature-data.ts" : specifier, context);
   },
 });
-const { decodePackedCreature, packCreatureAnimation } = await import("../src/systems/creatures/creature-pack.ts");
+const { decodeCreatureAnimation, decodePackedCreature, decompressCreatureAnimation, packCreatureAnimation } = await import("../src/systems/creatures/creature-pack.ts");
 
 function checkFloatBits(actual, expected) {
   if (expected instanceof Float32Array) {
@@ -32,13 +33,32 @@ function roundTrip(document) {
 
 const root = fileURLToPath(new URL("../public/assets/creatures", import.meta.url));
 const files = readdirSync(root, { recursive: true }).filter((file) => file.endsWith(".anim.json"));
-assert.ok(files.length > 0);
+assert.equal(files.length, 111);
+const nativeDecompression = globalThis.DecompressionStream;
+assert.equal(typeof nativeDecompression, "function");
+
+async function checkTransport(packed) {
+  const gzip = Uint8Array.from(gzipSync(packed, { level: 9 })).buffer;
+  const raw = packed.buffer;
+  try {
+    for (const implementation of [nativeDecompression, undefined]) {
+      globalThis.DecompressionStream = implementation;
+      assert.deepEqual(await decompressCreatureAnimation(gzip), packed);
+      const uncompressed = await decompressCreatureAnimation(raw);
+      assert.equal(uncompressed.buffer, raw);
+      assert.deepEqual(uncompressed, packed);
+    }
+  } finally {
+    globalThis.DecompressionStream = nativeDecompression;
+  }
+}
 let sample;
 let fractional;
 for (const file of files) {
   const document = JSON.parse(readFileSync(join(root, file), "utf8"));
   try {
     const packed = roundTrip(document);
+    await checkTransport(packed);
     sample ??= packed;
     if (!fractional && document.parts.some(({ type }) => type === "mesh")) fractional = document;
   } catch (error) {
@@ -59,4 +79,21 @@ assert.throws(() => decodePackedCreature(wrongVersion), /unsupported version/);
 const trailing = new Uint8Array(sample.length + 1);
 trailing.set(sample);
 assert.throws(() => decodePackedCreature(trailing), /extra bytes/);
-console.log(`Creature pack: ${files.length} animations identical, fractional fallback and malformed files checked.`);
+const expected = decodePackedCreature(sample);
+const gzipSample = Uint8Array.from(gzipSync(sample, { level: 9 })).buffer;
+try {
+  for (const implementation of [nativeDecompression, undefined]) {
+    globalThis.DecompressionStream = implementation;
+    for (const input of [gzipSample, sample.buffer]) {
+      const actual = await decodeCreatureAnimation(input);
+      assert.deepEqual(actual, expected);
+      checkFloatBits(actual, expected);
+    }
+    const malformed = Uint8Array.of(0x1f, 0x8b, 0).buffer;
+    await assert.rejects(decodeCreatureAnimation(malformed));
+  }
+} finally {
+  globalThis.DecompressionStream = nativeDecompression;
+}
+
+console.log(`Creature pack: ${files.length} animations identical (native gzip, fflate and raw); fractional and malformed cases checked.`);
