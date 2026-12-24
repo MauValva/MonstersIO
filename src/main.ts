@@ -91,6 +91,8 @@ import {
   type GuideCandidates,
   type GuideTargetType,
 } from "./systems/guidance/guide-target";
+import { WORLD_GUIDANCE_CONFIG } from "./config/world-guidance-config";
+import { shouldGuideNest } from "./systems/progression/level-progress";
 import { findFreePlace } from "./systems/guidance/free-place";
 import { DirectionalArrowTrail } from "./systems/guidance/directional-arrow-trail";
 import {
@@ -322,6 +324,8 @@ async function bootstrap() {
     console.error("Initial scenery failed to load", error));
   const getActiveLevelDesign = () =>
     levelManager.active?.design ?? grassLevel.design;
+  const getActiveWorldGuidance = () =>
+    WORLD_GUIDANCE_CONFIG[getActiveLevelDesign().worldId];
   const grassWorldLayer = grassLevel.root;
   const { obstacles, bushes } = grassLevel;
   const waterObstacles = waterLevel.obstacles;
@@ -3033,7 +3037,8 @@ async function bootstrap() {
         : upgradeTutorialStep === 2
           ? upgradeButtons.find((upgrade) => upgrade.key === "pickupRadius")
           : undefined;
-    upgradeTutorialHand.visible = upgradeMenuOpen && Boolean(target);
+    upgradeTutorialHand.visible =
+      getActiveWorldGuidance().upgradeTutorial && upgradeMenuOpen && Boolean(target);
     if (target) {
       upgradeTutorialHand.position.set(target.button.x, target.button.y + 286);
       upgradeTutorialHand.rotation = 0;
@@ -4815,16 +4820,16 @@ async function bootstrap() {
       return;
     }
     upgradeStationUnlocked = true;
-    const waterWorldActive = levelManager.activeId === "water-world";
-    if (!waterWorldActive && upgradeTutorialStep === 0) {
+    const { upgradeTutorial } = getActiveWorldGuidance();
+    if (upgradeTutorial && upgradeTutorialStep === 0) {
       upgradeTutorialStep = 1;
     }
-    upgradeFtueVisible = !waterWorldActive;
+    upgradeFtueVisible = upgradeTutorial;
     upgradeSpawnElapsed = 0;
     upgradeStation.visible = true;
     upgradeStation.scale.set(0.1);
     upgradeStation.alpha = 0;
-    if (!waterWorldActive && !firstUpgradeCompleted) setTutorialTarget("UPGRADE");
+    if (upgradeTutorial && !firstUpgradeCompleted) setTutorialTarget("UPGRADE");
     upgradeStationArmed = true;
     sessionTelemetry.record(time, "UPGRADE_INTRODUCED", "MEDIUM");
   }
@@ -5174,19 +5179,19 @@ async function bootstrap() {
     }
   }
 
+  function getCarriedProgressValue() {
+    return eggSystem.carriedEggs.reduce(
+      (sum, egg) => sum + eggSystem.getEggData(egg).progressionValue,
+      0,
+    );
+  }
+
   function getGuideCandidates(rivalThreat: boolean): GuideCandidates {
     if (thief?.eggs.length === 0) thief = null;
     // Keep the same egg while it exists, so the arrow does not jump around.
     if (!guideEgg?.visible || guideEgg.parent !== eggLayer) {
       guideEgg = findNearestTutorialEgg();
     }
-    const carriedProgress = eggSystem.carriedEggs.reduce(
-      (sum, egg) => sum + eggSystem.getEggData(egg).progressionValue,
-      0,
-    );
-    const canEvolve =
-      carried > 0 &&
-      progression.delivered + carriedProgress >= progression.getNextThreshold();
     const mine = goldMineSystem.getSnapshot();
     const mineAwaits =
       goldMineSystem.visual.visible &&
@@ -5195,7 +5200,7 @@ async function bootstrap() {
     return {
       BUSH: rivalThreat ? getBushPosition(getNearestBush()) : null,
       ENEMY: thief?.container.position ?? null,
-      NEST: canEvolve ? base.position : null,
+      NEST: null, // The immediate nest guide bypasses idle guidance.
       UPGRADE:
         upgradeStation.visible && upgradeStationArmed ? upgradeStation.position : null,
       FUGITIVE: fugitiveSystem.getSnapshot()?.position ?? null,
@@ -5556,7 +5561,7 @@ async function bootstrap() {
       if (!upgradeMenuOpen) {
         upgradeStation.visible = upgradeAvailable;
       }
-      upgradeFtueVisible = upgradeAvailable && levelManager.activeId !== "water-world";
+      upgradeFtueVisible = upgradeAvailable && getActiveWorldGuidance().upgradeTutorial;
     }
     if (upgradeFtueVisible) {
       if (upgradeSpawnElapsed >= 0.8) {
@@ -5679,7 +5684,7 @@ async function bootstrap() {
         // Safety net for the normal station flow: the first panel opening
         // always starts the visual tutorial on the left upgrade card.
         if (
-          levelManager.activeId !== "water-world" &&
+          getActiveWorldGuidance().upgradeTutorial &&
           upgradeTutorialStep === 0
         ) {
           upgradeTutorialStep = 1;
@@ -6332,19 +6337,31 @@ async function bootstrap() {
     }
     const baseScreen = base.toGlobal({ x: 0, y: 0 });
     const playerScreen = player.toGlobal({ x: 0, y: -105 });
-    const tutorialPosition = getTutorialTargetPosition(rivalThreat);
+    const guideAvailable = !depositing && !evolving;
+    const nestUrgent = guideAvailable && carried > 0 && shouldGuideNest(
+      getWorldEvolutionConfig(getActiveLevelDesign().worldId),
+      progression.delivered,
+      getCarriedProgressValue(),
+    );
+    const tutorialPosition = !nestUrgent && (guideAvailable || getActiveTutorialTarget() !== "NEST")
+      ? getTutorialTargetPosition(rivalThreat)
+      : null;
     const isIdle =
       time - Math.max(lastEggPickupTime, lastDepositTime, lastPurchaseTime, lastEvolutionTime) >=
       GUIDANCE_CONFIG.idleDelay;
+    const { guideTargets } = getActiveWorldGuidance();
     const guideTarget =
-      !tutorialPosition && isIdle && !depositing && !evolving
-        ? chooseGuideTarget(getGuideCandidates(rivalThreat))
+      !nestUrgent && !tutorialPosition && isIdle && guideAvailable &&
+      guideTargets.some((type) => type !== "NEST")
+        ? chooseGuideTarget(getGuideCandidates(rivalThreat), guideTargets)
         : null;
     if (!guideTarget) guideEgg = null;
-    const indicatorType = tutorialPosition
-      ? getActiveTutorialTarget()
-      : (guideTarget?.type ?? null);
-    const indicatorPosition = tutorialPosition ?? guideTarget?.position ?? null;
+    const indicatorType = nestUrgent
+      ? "NEST"
+      : tutorialPosition ? getActiveTutorialTarget() : (guideTarget?.type ?? null);
+    const indicatorPosition = nestUrgent
+      ? base.position
+      : tutorialPosition ?? guideTarget?.position ?? null;
     const nestIndicatorActive = indicatorType === "NEST";
     if (nestIndicatorActive && !nestGuidanceWasActive) {
       nestGuidanceActivationCount += 1;

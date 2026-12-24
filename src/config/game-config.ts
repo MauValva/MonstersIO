@@ -179,8 +179,9 @@ export const GOLD_MINE_CONFIG = {
     { at: 6.2, normalEggs: 6, coinEggs: 6, final: true },
   ],
   visual: {
-    baseRadius: 78,
-    heatRadius: 112,
+    sizeFactor: 0.6,
+    baseRadius: 156,
+    heatRadius: 224,
     pulseFrequency: 2.4,
   },
 } as const;
