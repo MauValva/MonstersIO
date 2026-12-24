@@ -910,7 +910,6 @@ async function bootstrap() {
     delivered: number;
     unlockedIndex: number;
     shouldEvolve: boolean;
-    portalReady: boolean;
   } | null = null;
   let evolutionDelayRemaining = 0;
   let pendingEvolutionIndex: number | null = null;
@@ -921,7 +920,7 @@ async function bootstrap() {
   let depositingEggs: Container[] = [];
   let depositEggOrigins: Point[] = [];
   let depositArrivals: boolean[] = [];
-  let baseVisualDelivered = 0;
+  let baseVisualDelivered = progression.delivered;
   let evolving = false;
   let portalActivated = false;
   let portalActivationElapsed = 0;
@@ -2517,7 +2516,7 @@ async function bootstrap() {
       portal: progression.isPortalActive,
     };
     const stages = progression.stages;
-    const { portal, nest } = getActiveWorld();
+    const { portal } = getActiveWorld();
     const portalPreviewWidth = progression.isPortalActive ? portal.nestPreviewWidth : undefined;
     const isPortalPreview = portalPreviewWidth !== undefined;
     if (isPortalPreview) preloadNextWorld();
@@ -2573,17 +2572,14 @@ async function bootstrap() {
     const radius = 37 * nextStage.scale;
     basePreviewEvolution.texture = previewTexture;
     basePreviewEvolutionColor.texture = previewTexture;
+    // The hole is at the centre of the nest art, and the portal takes the place of the nest.
+    basePreviewEvolution.position.set(0, -basePreview.y);
     if (isPortalPreview) {
-      // The portal takes the place of the nest.
-      basePreviewEvolution.position.set(0, -basePreview.y);
       basePreviewEvolution.width = portalPreviewWidth;
       basePreviewEvolution.height = portalPreviewWidth * (previewTexture.height / previewTexture.width);
     } else {
-      // Align the visible bottom of the pose to the inside of the nest's front lip.
-      const groundY = nest.previewGroundY(nextIndex, nextStage.scale, basePreview.y);
       basePreviewEvolution.width = previewTexture.width;
       basePreviewEvolution.height = previewTexture.height;
-      basePreviewEvolution.position.set(0, groundY - previewTexture.height / 2);
     }
     portalProgressText.visible = isPortalPreview;
     portalProgressText.position.copyFrom(basePreviewEvolution.position);
@@ -2648,7 +2644,9 @@ async function bootstrap() {
   progressBadge.height = (135 * 58) / 172;
   progressBadge.position.set(62, 160);
   progressBadge.addChild(progressText);
-  progressText.position.set(20, -4);
+  // The plate's free area, between the drawn egg and the right edge.
+  const PROGRESS_TEXT_AREA = { centerX: 27, y: -4, maxWidth: 74 };
+  progressText.position.set(PROGRESS_TEXT_AREA.centerX, PROGRESS_TEXT_AREA.y);
   ui.addChild(progressBadge);
   const stageText = label("", 17, 0x9cf4d2);
   stageText.position.set(-160, 12);
@@ -3300,6 +3298,8 @@ async function bootstrap() {
     };
     const nextThreshold = progression.getNextThreshold(displayedDelivered);
     progressText.text = `${displayedDelivered} / ${nextThreshold}`;
+    progressText.scale.set(1);
+    progressText.scale.set(Math.min(1, PROGRESS_TEXT_AREA.maxWidth / progressText.width));
     portalProgressText.text = progressText.text;
     currencyText.text = String(currency);
     upgradeText.text = `Speed  ${upgrades.speed}\nPickup range  ${upgrades.pickupRadius}`;
@@ -3832,6 +3832,11 @@ async function bootstrap() {
   };
   resizeEvolutionOverlay();
   window.addEventListener("resize", resizeEvolutionOverlay);
+  // Hides the world swap, so the portal never has to grow past its drawn detail.
+  const portalCover = new Sprite(Texture.WHITE);
+  portalCover.tint = 0x0b1827;
+  portalCover.visible = false;
+  app.stage.addChild(portalCover);
   app.stage.addChild(evolutionOverlay);
   const evolutionFx = new Container();
   evolutionFx.visible = false;
@@ -4666,7 +4671,7 @@ async function bootstrap() {
     evolutionOverlay.visible = true;
     evolutionFx.visible = true;
     evolutionParticles.length = 0;
-    spawnEvolutionChargeParticles();
+    if (!isNewWorldTransition) spawnEvolutionChargeParticles();
     evolutionChargeSfx();
   }
 
@@ -4692,6 +4697,8 @@ async function bootstrap() {
     sessionTelemetry.record(time, "UPGRADE_INTRODUCED", "MEDIUM");
   }
 
+  // Past this the portal art, drawn for the nest, looks blurred.
+  const PORTAL_MAX_SCALE = 3;
   function updateEvolutionFeedback(dt: number) {
     if (!evolving) return;
     if (evolutionHitStopRemaining > 0) {
@@ -4700,11 +4707,15 @@ async function bootstrap() {
     }
     evolutionElapsed += dt;
     if (evolutionTarget === progression.stages.length) {
-      const portalGrowth = easeInCubic(remap(evolutionElapsed, 0.04, 1.16));
-      const portalScale = 0.55 + 99.45 * portalGrowth;
+      const portalGrowth = easeInCubic(remap(evolutionElapsed, 0.04, 1.05));
+      const portalScale = 0.55 + (PORTAL_MAX_SCALE - 0.55) * portalGrowth;
       const portalIntro = remap(evolutionElapsed, 0.04, 0.72);
-      const portalFade = 1 - easeInCubic(remap(evolutionElapsed, 1.16, 1.58));
-      const nextWorldRevealReady = portalScale >= 90;
+      const portalFade = 1 - easeInCubic(remap(evolutionElapsed, 0.8, 1.05));
+      const nextWorldRevealReady = evolutionElapsed >= 1.05;
+      portalCover.setSize(window.innerWidth, window.innerHeight);
+      portalCover.alpha = easeInOutSine(remap(evolutionElapsed, 0.35, 0.95)) *
+        (1 - easeInOutSine(remap(evolutionElapsed, 1.12, 1.58)));
+      portalCover.visible = true;
       evolutionOverlay.alpha = 0.5 * easeInOutSine(remap(evolutionElapsed, 0, 0.3));
       ui.alpha = 1 - 0.7 * easeInOutSine(remap(evolutionElapsed, 0, 0.24));
       monsterAnimationContainer.position.set(0, 0);
@@ -4831,6 +4842,7 @@ async function bootstrap() {
     for (const particle of evolutionParticles) particle.sprite.destroy();
     evolutionParticles.length = 0;
     evolutionFx.visible = false;
+    portalCover.visible = false;
     evolutionOverlay.visible = false;
     evolutionOverlay.eventMode = "none";
     evolutionOverlay.alpha = 0;
@@ -5896,17 +5908,7 @@ async function bootstrap() {
         depositEggOrigins = [];
         depositArrivals = [];
         depositing = false;
-        if (delivery.portalReady && progression.completePortal()) {
-          enemySystem.clear();
-          guardSystem.clear();
-          // Deposit completion, not portal reveal, completes the current world.
-          // The transition is queued once and cannot be duplicated by input.
-          milestones.reach(`portal:${getActiveLevelDesign().worldId}`);
-          campaignManager.completeCurrentWorld();
-          progression.beginTransition();
-          pendingPortalTransition = true;
-          evolutionDelayRemaining = DEPOSIT_FEEDBACK.evolutionDelay;
-        } else if (delivery.shouldEvolve) {
+        if (delivery.shouldEvolve) {
           pendingEvolutionIndex = delivery.unlockedIndex;
           evolutionDelayRemaining = DEPOSIT_FEEDBACK.evolutionDelay;
         } else {
@@ -5919,6 +5921,19 @@ async function bootstrap() {
         pendingDelivery = null;
         updateUI();
       }
+    }
+    // A delivery that jumps to the last evolution, or a restored save, can already
+    // hold every egg the portal asks for: it opens without one more delivery.
+    if (!depositing && !evolving && pendingEvolutionIndex === null && progression.completePortal()) {
+      enemySystem.clear();
+      guardSystem.clear();
+      // Reaching the egg count, not the portal reveal, completes the current world.
+      // The transition is queued once and cannot be duplicated by input.
+      milestones.reach(`portal:${getActiveLevelDesign().worldId}`);
+      campaignManager.completeCurrentWorld();
+      progression.beginTransition();
+      pendingPortalTransition = true;
+      evolutionDelayRemaining = DEPOSIT_FEEDBACK.evolutionDelay;
     }
     if (!depositing && pendingPortalTransition) {
       evolutionDelayRemaining -= dt;
@@ -6070,7 +6085,6 @@ async function bootstrap() {
         bootCover.visible = false;
         header.visible = false;
         hint.visible = false;
-        if (joystickTutorialVisible && !joystickActive) joystick.visible = true;
       }
     }
     updateEvolutionFeedback(dt);

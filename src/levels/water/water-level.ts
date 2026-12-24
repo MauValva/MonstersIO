@@ -36,7 +36,6 @@ export const WATER_WORLD: WorldData = {
   nest: {
     texture: "waterWorldPlayerNest",
     size: WATER_NEST_SIZE,
-    previewGroundY: (_stageIndex, _stageScale, previewY) => 34 - previewY,
   },
   portal: { texture: "waterWorldPortal", size: WATER_PORTAL_SIZE, nestPreviewWidth: 300 },
   actorShadow: shadow,

@@ -26,7 +26,6 @@ export type WorldData = {
   nest: {
     texture: string;
     size?: SpriteSize;
-    previewGroundY(stageIndex: number, stageScale: number, previewY: number): number;
   };
   /** Sizes in world units. Without `nestPreviewWidth`, the nest never previews the portal. */
   portal: { texture: string; size?: SpriteSize; nestPreviewWidth?: number };

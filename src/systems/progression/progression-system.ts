@@ -30,8 +30,7 @@ export function createProgressionSystem(
   function getNextThreshold(progress = delivered) {
     if (
       stageIndex >= config.stages.length - 1 &&
-      config.portalEggRequirement !== null &&
-      progress < config.portalEggRequirement
+      config.portalEggRequirement !== null
     ) {
       return config.portalEggRequirement;
     }

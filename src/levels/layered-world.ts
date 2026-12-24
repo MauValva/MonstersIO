@@ -72,7 +72,6 @@ export function createLayeredWorld(
     nest: {
       texture: prefix + "PlayerNest",
       size: WATER_NEST_SIZE,
-      previewGroundY: (_stageIndex, _stageScale, previewY) => 34 - previewY,
     },
     portal: { texture: prefix + "Portal", size: WATER_PORTAL_SIZE, ...(!last && { nestPreviewWidth: WATER_WORLD.portal.nestPreviewWidth }) },
     actorShadow: shadow,

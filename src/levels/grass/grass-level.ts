@@ -16,10 +16,6 @@ export type GrassWorldLevel = ReturnType<typeof createGrassWorldLevel>;
 // The player and rivals without their own cloud share this startup asset.
 export const DEFAULT_PLAYER_CLOUD = "grassWorldCloud";
 
-const previewGroundFractions = [
-  0.004, 0.007, 0, 0.004, 0.022, 0.007, 0.007, 0, 0.015, 0.002,
-];
-
 export const GRASS_WORLD: WorldData = {
   manifest: GRASS_WORLD_ASSET_MANIFEST,
   playerFallback: "playerEvolutionTexture",
@@ -32,11 +28,6 @@ export const GRASS_WORLD: WorldData = {
   },
   nest: {
     texture: "grassWorldPlayerNest",
-    previewGroundY(stageIndex, stageScale) {
-      const fraction = previewGroundFractions[Math.min(stageIndex, previewGroundFractions.length - 1)];
-      const offset = [3, 4, 5].includes(stageIndex) ? 12 : 0;
-      return -150 + offset + 226 * stageScale * (0.5 - fraction);
-    },
   },
   portal: { texture: "grassWorldPortal", nestPreviewWidth: 300 },
   tutorial: {
