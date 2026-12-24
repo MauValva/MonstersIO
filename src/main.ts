@@ -91,6 +91,9 @@ import {
   type GuideCandidates,
   type GuideTargetType,
 } from "./systems/guidance/guide-target";
+import { WORLD_GUIDANCE_CONFIG } from "./config/world-guidance-config";
+import { shouldGuideNest } from "./systems/progression/level-progress";
+import { createLevelProgressIndicator } from "./systems/progression/level-progress-indicator";
 import { findFreePlace } from "./systems/guidance/free-place";
 import { DirectionalArrowTrail } from "./systems/guidance/directional-arrow-trail";
 import {
@@ -316,6 +319,8 @@ async function bootstrap() {
     console.error("Initial scenery failed to load", error));
   const getActiveLevelDesign = () =>
     levelManager.active?.design ?? grassLevel.design;
+  const getActiveWorldGuidance = () =>
+    WORLD_GUIDANCE_CONFIG[getActiveLevelDesign().worldId];
   const grassWorldLayer = grassLevel.root;
   const { obstacles, bushes } = grassLevel;
   const waterObstacles = waterLevel.obstacles;
@@ -1014,24 +1019,37 @@ async function bootstrap() {
   const CARRIED_EGG_STACK_GAP = 44;
   const getCarriedEggStackGap = () =>
     Math.max(10, CARRIED_EGG_STACK_GAP * getCurrentEggVisualScale());
+  const getOrbitBaseRadius = () =>
+    45 * getCurrentEggVisualScale() + 28 + SPECIAL_EGG_CONFIG.orbit.orbitPadding;
+  const getOrbitRingCapacity = (radius: number) =>
+    Math.max(3, Math.floor((Math.PI * 2 * radius) / SPECIAL_EGG_CONFIG.orbit.desiredEggArcSpacing));
+
+  function getOuterOrbitRadius(total: number) {
+    const { ringSpacing, bobAmount } = SPECIAL_EGG_CONFIG.orbit;
+    let radius = getOrbitBaseRadius();
+    let capacity = getOrbitRingCapacity(radius);
+    while (total > capacity) {
+      total -= capacity;
+      radius += ringSpacing;
+      capacity = getOrbitRingCapacity(radius);
+    }
+    return radius + bobAmount;
+  }
+
   function getOrbitSlotPosition(
     index: number,
     total: number,
     animationTime = time,
   ): Point {
     const orbitConfig = SPECIAL_EGG_CONFIG.orbit;
-    const baseRadius =
-      45 * getCurrentEggVisualScale() + 28 + orbitConfig.orbitPadding;
+    const baseRadius = getOrbitBaseRadius();
     let ring = 0;
     let remaining = total;
     let ringSlot = index;
     let ringTotal = total;
     while (remaining > 0) {
       const radius = baseRadius + ring * orbitConfig.ringSpacing;
-      const ringCapacity = Math.max(
-        3,
-        Math.floor((Math.PI * 2 * radius) / orbitConfig.desiredEggArcSpacing),
-      );
+      const ringCapacity = getOrbitRingCapacity(radius);
       ringTotal = Math.min(ringCapacity, remaining);
       if (ringSlot < ringTotal) break;
       ringSlot -= ringTotal;
@@ -2957,7 +2975,8 @@ async function bootstrap() {
         : upgradeTutorialStep === 2
           ? upgradeButtons.find((upgrade) => upgrade.key === "pickupRadius")
           : undefined;
-    upgradeTutorialHand.visible = upgradeMenuOpen && Boolean(target);
+    upgradeTutorialHand.visible =
+      getActiveWorldGuidance().upgradeTutorial && upgradeMenuOpen && Boolean(target);
     if (target) {
       upgradeTutorialHand.position.set(target.button.x, target.button.y + 286);
       upgradeTutorialHand.rotation = 0;
@@ -3274,6 +3293,18 @@ async function bootstrap() {
   const specialPowerUpHud = new Container();
   specialPowerUpHud.position.set(18, 218);
   ui.addChild(specialPowerUpHud);
+  const levelProgressIndicator = createLevelProgressIndicator(
+    getWorldEvolutionConfig(getActiveLevelDesign().worldId),
+    {
+      guidance: baseIndicator,
+      arrow: baseArrow,
+      nestLabel: baseIndicatorText,
+      hud: [currencyBadge, progressBadge, rankingPanel, specialPowerUpHud],
+    },
+  );
+  const progressPlayerScreen = { x: 0, y: 0 };
+  const progressOrbitScreen = { x: 0, y: 0 };
+  app.stage.addChildAt(levelProgressIndicator.container, app.stage.getChildIndex(baseIndicator));
   const specialPowerUpHudTextures: Record<SpecialEggType, Texture> = {
     [SpecialEggType.Speed]: featureTextures.speed,
     [SpecialEggType.Range]: featureTextures.range,
@@ -4735,16 +4766,16 @@ async function bootstrap() {
       return;
     }
     upgradeStationUnlocked = true;
-    const waterWorldActive = levelManager.activeId === "water-world";
-    if (!waterWorldActive && upgradeTutorialStep === 0) {
+    const { upgradeTutorial } = getActiveWorldGuidance();
+    if (upgradeTutorial && upgradeTutorialStep === 0) {
       upgradeTutorialStep = 1;
     }
-    upgradeFtueVisible = !waterWorldActive;
+    upgradeFtueVisible = upgradeTutorial;
     upgradeSpawnElapsed = 0;
     upgradeStation.visible = true;
     upgradeStation.scale.set(0.1);
     upgradeStation.alpha = 0;
-    if (!waterWorldActive && !firstUpgradeCompleted) setTutorialTarget("UPGRADE");
+    if (upgradeTutorial && !firstUpgradeCompleted) setTutorialTarget("UPGRADE");
     upgradeStationArmed = true;
     sessionTelemetry.record(time, "UPGRADE_INTRODUCED", "MEDIUM");
   }
@@ -5094,19 +5125,19 @@ async function bootstrap() {
     }
   }
 
+  function getCarriedProgressValue() {
+    return eggSystem.carriedEggs.reduce(
+      (sum, egg) => sum + eggSystem.getEggData(egg).progressionValue,
+      0,
+    );
+  }
+
   function getGuideCandidates(rivalThreat: boolean): GuideCandidates {
     if (thief?.eggs.length === 0) thief = null;
     // Keep the same egg while it exists, so the arrow does not jump around.
     if (!guideEgg?.visible || guideEgg.parent !== eggLayer) {
       guideEgg = findNearestTutorialEgg();
     }
-    const carriedProgress = eggSystem.carriedEggs.reduce(
-      (sum, egg) => sum + eggSystem.getEggData(egg).progressionValue,
-      0,
-    );
-    const canEvolve =
-      carried > 0 &&
-      progression.delivered + carriedProgress >= progression.getNextThreshold();
     const mine = goldMineSystem.getSnapshot();
     const mineAwaits =
       goldMineSystem.visual.visible &&
@@ -5115,7 +5146,7 @@ async function bootstrap() {
     return {
       BUSH: rivalThreat ? getBushPosition(getNearestBush()) : null,
       ENEMY: thief?.container.position ?? null,
-      NEST: canEvolve ? base.position : null,
+      NEST: null, // The immediate nest guide bypasses idle guidance.
       UPGRADE:
         upgradeStation.visible && upgradeStationArmed ? upgradeStation.position : null,
       FUGITIVE: fugitiveSystem.getSnapshot()?.position ?? null,
@@ -5148,6 +5179,7 @@ async function bootstrap() {
 
   function enterSceneRuntime() {
     const design = getActiveLevelDesign();
+    levelProgressIndicator.setWorld(getWorldEvolutionConfig(design.worldId));
     activeLevelDesignId = design.worldId;
     if (levelManager.active) worldObjects.enter(levelManager.active);
     const inWaterWorld = design.worldId === "water-world";
@@ -5477,7 +5509,7 @@ async function bootstrap() {
       if (!upgradeMenuOpen) {
         upgradeStation.visible = upgradeAvailable;
       }
-      upgradeFtueVisible = upgradeAvailable && levelManager.activeId !== "water-world";
+      upgradeFtueVisible = upgradeAvailable && getActiveWorldGuidance().upgradeTutorial;
     }
     if (upgradeFtueVisible) {
       if (upgradeSpawnElapsed >= 0.8) {
@@ -5600,7 +5632,7 @@ async function bootstrap() {
         // Safety net for the normal station flow: the first panel opening
         // always starts the visual tutorial on the left upgrade card.
         if (
-          levelManager.activeId !== "water-world" &&
+          getActiveWorldGuidance().upgradeTutorial &&
           upgradeTutorialStep === 0
         ) {
           upgradeTutorialStep = 1;
@@ -6255,19 +6287,32 @@ async function bootstrap() {
     }
     const baseScreen = base.toGlobal({ x: 0, y: 0 });
     const playerScreen = player.toGlobal({ x: 0, y: -105 });
-    const tutorialPosition = getTutorialTargetPosition(rivalThreat);
+    const guideAvailable = !depositing && !evolving;
+    const carriedProgress = guideAvailable && carried > 0 ? getCarriedProgressValue() : 0;
+    const nestUrgent = carriedProgress > 0 && shouldGuideNest(
+      getWorldEvolutionConfig(getActiveLevelDesign().worldId),
+      progression.delivered,
+      carriedProgress,
+    );
+    const tutorialPosition = !nestUrgent && (guideAvailable || getActiveTutorialTarget() !== "NEST")
+      ? getTutorialTargetPosition(rivalThreat)
+      : null;
     const isIdle =
       time - Math.max(lastEggPickupTime, lastDepositTime, lastPurchaseTime, lastEvolutionTime) >=
       GUIDANCE_CONFIG.idleDelay;
+    const { guideTargets } = getActiveWorldGuidance();
     const guideTarget =
-      !tutorialPosition && isIdle && !depositing && !evolving
-        ? chooseGuideTarget(getGuideCandidates(rivalThreat))
+      !nestUrgent && !tutorialPosition && isIdle && guideAvailable &&
+      guideTargets.some((type) => type !== "NEST")
+        ? chooseGuideTarget(getGuideCandidates(rivalThreat), guideTargets)
         : null;
     if (!guideTarget) guideEgg = null;
-    const indicatorType = tutorialPosition
-      ? getActiveTutorialTarget()
-      : (guideTarget?.type ?? null);
-    const indicatorPosition = tutorialPosition ?? guideTarget?.position ?? null;
+    const indicatorType = nestUrgent
+      ? "NEST"
+      : tutorialPosition ? getActiveTutorialTarget() : (guideTarget?.type ?? null);
+    const indicatorPosition = nestUrgent
+      ? base.position
+      : tutorialPosition ?? guideTarget?.position ?? null;
     const nestIndicatorActive = indicatorType === "NEST";
     if (nestIndicatorActive && !nestGuidanceWasActive) {
       nestGuidanceActivationCount += 1;
@@ -6349,6 +6394,20 @@ async function bootstrap() {
       }
       layoutIndicator(targetScreen);
     }
+    if (carriedProgress > 0) world.toGlobal(player.position, progressPlayerScreen);
+    let orbitHeight = 0;
+    if (orbitLayoutActive && carriedProgress > 0) {
+      world.toGlobal(orbitCenter, progressOrbitScreen);
+      orbitHeight = Math.max(0, progressPlayerScreen.y - progressOrbitScreen.y) +
+        getOuterOrbitRadius(eggSystem.carriedEggs.length) *
+        SPECIAL_EGG_CONFIG.orbit.ellipseY * camera.scale.y;
+    }
+    levelProgressIndicator.update(
+      progression.delivered, carriedProgress, dt,
+      progressPlayerScreen.x, progressPlayerScreen.y,
+      playerEvolution.height * camera.scale.y / 2, orbitHeight,
+      window.innerWidth, window.innerHeight,
+    );
   });
   // Runs after the game loop above, once every actor is in its final place.
   app.ticker.add(updateActorShadows);

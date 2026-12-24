@@ -17,6 +17,7 @@
     "test:rival-stages": "node scripts/verify-rival-stages.mjs",
     "test:dropped-eggs": "node scripts/verify-dropped-eggs.mjs",
     "test:guard": "node scripts/verify-guard.mjs",
+    "test:guide-level": "node scripts/verify-guide-level.mjs",
     "test:mine-clearance": "node scripts/verify-mine-clearance.mjs"
   },
   "dependencies": {
