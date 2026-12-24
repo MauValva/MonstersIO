@@ -13,7 +13,8 @@ const chromePath = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Applica
 const cases = [
   { stageIndex: 1, target: 2, delivered: 15, carried: 1 },
   { stageIndex: 1, target: 3, delivered: 15, carried: 15, delay: true },
-  { stageIndex: 5, target: 9, delivered: 69, carried: 119 },
+  // The nest already shows the next pose when the delivery jumps past it.
+  { stageIndex: 5, target: 9, delivered: 69, carried: 119, previewed: 7 },
 ];
 const save = ({ stageIndex, delivered, carried }) => JSON.stringify({
   version: 1,
@@ -30,7 +31,7 @@ const save = ({ stageIndex, delivered, carried }) => JSON.stringify({
 
 // The application hook lets the probe track which atlas was baked into each
 // offscreen pose. Read the actual scene sprites, never the preview or player.
-function installProbe() {
+function installProbe(previewed) {
   const poses = new WeakMap();
   function atlas(node) {
     const label = node.texture?.source.label ?? "";
@@ -39,10 +40,19 @@ function installProbe() {
   }
   globalThis.__PIXI_APP_INIT__ = (app) => {
     const render = app.renderer.render.bind(app.renderer);
+    const start = app.ticker.start.bind(app.ticker);
+    if (previewed) {
+      app.ticker.stop();
+      app.ticker.start = () => {};
+    }
     app.renderer.render = (options) => {
       if (options.target) {
         const evolution = atlas(options.container);
         if (evolution) poses.set(options.target.source, evolution);
+        if (previewed && evolution === previewed) {
+          app.ticker.start = start;
+          setTimeout(start); // After the nest takes the pose.
+        }
       }
       return render(options);
     };
@@ -210,7 +220,7 @@ try {
     const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", {
       source: `if (location.protocol === "http:") {
         localStorage.setItem("monster-io-pixi.save.v1", ${JSON.stringify(save(test))});
-        (${installProbe})();
+        (${installProbe})(${test.previewed ?? 0});
       }`,
     });
     try {

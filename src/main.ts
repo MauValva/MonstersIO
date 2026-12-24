@@ -5815,6 +5815,8 @@ async function bootstrap() {
       if (pendingDelivery.shouldEvolve) {
         pendingCreatureEvolution = pendingDelivery.unlockedIndex + 1;
         retainCreaturePoses();
+        // A jump destroys the pose the nest is showing, even with the same egg count.
+        previewState = undefined;
       }
       const stackSize = depositingEggs.length;
       depositFlightDuration = Math.max(
