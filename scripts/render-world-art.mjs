@@ -9,6 +9,7 @@ import sharp from "sharp";
 const WORLD_FOLDERS = {
   grass: "GrassWorld/v3",
   water: "WaterWorld/v3",
+  ice: "IceWorld/v3",
   desert: "DesertWorld/v3",
 };
 const WEBP = { quality: 88, alphaQuality: 95, effort: 6 };

@@ -44,20 +44,24 @@ const registeredCampaign = new CampaignManager(campaignSession, CAMPAIGN_CONFIG,
 for (const [current, next] of [
   ["grass-world", "water-world"],
   ["water-world", "desert-world"],
-  ["desert-world", "grass-world"],
+  ["desert-world", "ice-world"],
+  ["ice-world", "grass-world"],
 ]) {
   campaignSession.campaign.activeWorld = current;
   assert(WORLD_LEVELS[current].data.manifest.sceneId === current, "each campaign world loads its own manifest");
   assert(registeredCampaign.getNextWorldId() === next, current + " leads to " + next);
   registeredCampaign.completeCurrentWorld();
-  assert(registeredCampaign.isCampaignCompleted() === (current === "desert-world"),
-    "the campaign only completes after the desert");
+  assert(registeredCampaign.isCampaignCompleted() === (current === "ice-world"),
+    "the campaign only completes after the ice world");
 }
 const { data: waterData } = WORLD_LEVELS["water-world"];
 const { data: desert } = WORLD_LEVELS["desert-world"];
 assert(waterData.portal.nestPreviewWidth > 0 && !waterData.sign.alwaysLocked, "water previews the portal and unlocks the sign");
-assert(desert.portal.nestPreviewWidth === undefined && desert.sign.alwaysLocked && !desert.tutorial.enabled,
-  "desert follows the former last-world portal and tutorial rules");
+const { data: ice } = WORLD_LEVELS["ice-world"];
+assert(desert.portal.nestPreviewWidth === waterData.portal.nestPreviewWidth && !desert.sign.alwaysLocked && !desert.tutorial.enabled,
+  "desert previews the portal and unlocks the sign");
+assert(ice.portal.nestPreviewWidth === undefined && ice.sign.alwaysLocked && !ice.tutorial.enabled,
+  "ice follows the last-world portal and tutorial rules");
 const waterEvolution = getWorldEvolutionConfig("water-world");
 const desertEvolution = getWorldEvolutionConfig("desert-world");
 assert(desertEvolution.portalEggRequirement === 230 && desertEvolution.stages.length === 10,
@@ -66,6 +70,13 @@ assert(desertEvolution.stages.every(({ name, threshold, scale }, index) => {
   const waterStage = waterEvolution.stages[index];
   return name !== waterStage.name && threshold === waterStage.threshold && scale === waterStage.scale;
 }), "desert uses water thresholds and scales with its own stage names");
+const iceEvolution = getWorldEvolutionConfig("ice-world");
+assert(iceEvolution.portalEggRequirement === 230 && iceEvolution.stages.length === 10,
+  "ice has ten forms and its portal requires 230 delivered eggs");
+assert(iceEvolution.stages.every(({ name, threshold, scale }, index) => {
+  const waterStage = waterEvolution.stages[index];
+  return name !== waterStage.name && threshold === waterStage.threshold && scale === waterStage.scale;
+}), "ice uses water thresholds and scales with its own stage names");
 const session = {
   campaign: { activeWorld: null, completedWorlds: new Set(), data: {} },
   coins: 0,

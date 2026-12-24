@@ -32,7 +32,7 @@ const POINTS = {
   "top left corner": [250, -3900],
   "bottom right corner": [5900, 3900],
 };
-const worldOrder = ["grass-world", "water-world", "desert-world"];
+const worldOrder = ["grass-world", "water-world", "desert-world", "ice-world"];
 const cases = worldOrder.flatMap((world) => [
   ...Object.entries(POINTS).map(([name, point]) => ({
     world, name, point: world === "grass-world" ? point : ({
