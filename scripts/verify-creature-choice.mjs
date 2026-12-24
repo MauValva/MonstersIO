@@ -17,7 +17,7 @@ registerHooks({
   },
 });
 
-const { CAMPAIGN_WORLDS, WORLD_CREATURES } = await import("../src/config/world-creatures.ts");
+const { CAMPAIGN_WORLDS, WORLD_CREATURES, WORLD_ENEMY_CANDIDATES } = await import("../src/config/world-creatures.ts");
 const { WORLD_EVOLUTION_CONFIGS } = await import("../src/config/world-evolution-config.ts");
 const { getCreatureCards, getInheritanceCandidates, shouldOpenCreatureChoice } =
   await import("../src/game/creature-choice.ts");
@@ -26,16 +26,37 @@ const { createCreatureSelection } = await import("../src/game/creature-selection
 const { createProgressionSystem } = await import("../src/systems/progression/progression-system.ts");
 const { getRivalCast } = await import("../src/systems/creatures/rival-cast.ts");
 
-const [grass, water, desert] = CAMPAIGN_WORLDS;
+const [grass, water, desert, ice, lava] = CAMPAIGN_WORLDS;
 const noDraw = () => assert.fail("unexpected draw");
 const last = () => 0.99;
 const grassCards = getCreatureCards(grass, undefined, noDraw);
 assert.deepEqual(grassCards, ["abelha", "leao", "rinoceronte"]);
-assert.deepEqual(getInheritanceCandidates(grass, "abelha"), ["leao", "rinoceronte"]);
-assert.deepEqual(getInheritanceCandidates(water, "polvo"), ["axolote"]);
-assert.deepEqual(getInheritanceCandidates(water, "leao"), ["polvo", "axolote"]);
-assert.deepEqual(getCreatureCards(desert, "polvo", noDraw), ["escorpiao", "aguia", "axolote"]);
-assert.deepEqual(getCreatureCards(desert, "leao", () => 0), ["escorpiao", "aguia", "polvo"]);
+const seaCards = ["polvo", "axolote", "leao"];
+assert.deepEqual(getInheritanceCandidates(water, grassCards, "abelha"), ["leao", "rinoceronte"]);
+assert.deepEqual(getInheritanceCandidates(desert, seaCards, "polvo"), ["axolote", "leao"]);
+assert.deepEqual(getInheritanceCandidates(desert, seaCards, "leao"), ["polvo", "axolote"]);
+assert.deepEqual(getInheritanceCandidates(desert, ["polvo", "axolote", "rinoceronte"], "polvo"), ["axolote"]);
+assert.deepEqual(getInheritanceCandidates(lava, ["urso-gelo", "morcego", "escorpiao"], "morcego"), ["urso-gelo"]);
+assert.deepEqual(getCreatureCards(desert, { cards: seaCards, chosen: "polvo" }, last), ["escorpiao", "aguia", "leao"]);
+assert.deepEqual(getCreatureCards(desert, undefined, noDraw), ["escorpiao", "aguia", "axolote"]);
+
+// Every reachable set of cards leaves an inherited card, distinct from the world's own creatures and enemies.
+let reachable = [grassCards];
+for (const world of [water, desert, ice, lava]) {
+  const following = new Map();
+  for (const previousCards of reachable) {
+    for (const chosen of previousCards) {
+      for (const random of [() => 0, last]) {
+        const cards = getCreatureCards(world, { cards: previousCards, chosen }, random);
+        assert.equal(new Set(cards).size, 3);
+        assert.ok(cards[2] !== chosen && previousCards.includes(cards[2]));
+        assert.ok(!WORLD_ENEMY_CANDIDATES[world].includes(cards[2]));
+        following.set(cards.join(), cards);
+      }
+    }
+  }
+  reachable = [...following.values()];
+}
 
 for (const [index, world] of CAMPAIGN_WORLDS.entries()) {
   const previous = CAMPAIGN_WORLDS[index - 1];

@@ -1,4 +1,4 @@
-import { CAMPAIGN_WORLDS, WORLD_CREATURES, type CampaignWorld, type Creature } from "../config/world-creatures";
+import { CAMPAIGN_WORLDS, WORLD_CREATURES, WORLD_ENEMY_CANDIDATES, type CampaignWorld, type Creature } from "../config/world-creatures";
 import { CREATURE_CHOICE_EGGS, WORLD_EVOLUTION_CONFIGS } from "../config/world-evolution-config";
 import type { WorldSaveState } from "./save-game";
 
@@ -7,18 +7,23 @@ export const CREATURE_MENU_RETRY_MS = 1000;
 
 export type CreatureCards = readonly [Creature, Creature, Creature];
 
-export function getInheritanceCandidates(previous: CampaignWorld, chosen: Creature): Creature[] {
-  return WORLD_CREATURES[previous].filter((creature) => creature !== chosen);
+export function getInheritanceCandidates(
+  world: CampaignWorld, previousCards: readonly Creature[], chosen: Creature,
+): Creature[] {
+  // A world's new enemies cannot also arrive as its inherited card.
+  const enemies: readonly string[] = WORLD_ENEMY_CANDIDATES[world];
+  return previousCards.filter((creature) => creature !== chosen && !enemies.includes(creature));
 }
 
 export function getCreatureCards(
   world: CampaignWorld,
-  previousChoice: Creature | undefined,
+  previousSelection: { cards: CreatureCards; chosen?: Creature } | undefined,
   random: () => number,
 ): CreatureCards {
   if (world === "grass-world") return WORLD_CREATURES[world];
   const previous = CAMPAIGN_WORLDS[CAMPAIGN_WORLDS.indexOf(world) - 1];
-  const candidates = getInheritanceCandidates(previous, previousChoice ?? WORLD_CREATURES[previous][0]);
+  const previousCards = previousSelection?.cards ?? WORLD_CREATURES[previous];
+  const candidates = getInheritanceCandidates(world, previousCards, previousSelection?.chosen ?? previousCards[0]);
   const inherited = candidates.length === 1 ? candidates[0] : candidates[Math.floor(random() * candidates.length)];
   const [first, second] = WORLD_CREATURES[world];
   return [first, second, inherited];

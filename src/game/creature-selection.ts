@@ -19,8 +19,7 @@ export function createCreatureSelection(random: () => number, saved: CreatureSel
 
   function ensureCards(world: CampaignWorld) {
     const previous = CAMPAIGN_WORLDS[CAMPAIGN_WORLDS.indexOf(world) - 1];
-    const previousChoice = previous ? player(previous) : undefined;
-    return (selections[world] ??= { cards: getCreatureCards(world, previousChoice, random) }).cards;
+    return (selections[world] ??= { cards: getCreatureCards(world, selections[previous], random) }).cards;
   }
 
   function choose(world: CampaignWorld, creature: Creature) {
