@@ -138,6 +138,7 @@ export function openCreatureMenu(
 
   function key(event: KeyboardEvent) {
     event.stopImmediatePropagation();
+    if (!["ArrowLeft", "ArrowRight", "KeyA", "KeyD", "Enter", "NumpadEnter", "Space"].includes(event.code)) return;
     event.preventDefault();
     if (event.type !== "keydown" || event.repeat || elapsed < menu.lock || selected >= 0) return;
     const direction = ["ArrowLeft", "KeyA"].includes(event.code) ? -1

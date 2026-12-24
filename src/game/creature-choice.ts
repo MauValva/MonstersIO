@@ -2,6 +2,9 @@ import { CAMPAIGN_WORLDS, WORLD_CREATURES, type CampaignWorld, type Creature } f
 import { CREATURE_CHOICE_EGGS, WORLD_EVOLUTION_CONFIGS } from "../config/world-evolution-config";
 import type { WorldSaveState } from "./save-game";
 
+export const CREATURE_MENU_DELAY = 0.4;
+export const CREATURE_MENU_RETRY_MS = 1000;
+
 export type CreatureCards = readonly [Creature, Creature, Creature];
 
 export function getInheritanceCandidates(previous: CampaignWorld, chosen: Creature): Creature[] {

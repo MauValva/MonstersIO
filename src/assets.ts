@@ -31,13 +31,17 @@ export function getPlayerFallbackPath(creature: Creature) {
   return `${getRivalArtDirectory(creature)}/evo1-idle.webp`;
 }
 
-export const PLAYER_CREATURE_ASSETS = ANIMATED_PLAYER_WORLDS.flatMap((world) => {
-  const directory = getRivalArtDirectory(WORLD_CREATURES[world][0]);
-  return Array.from({ length: PLAYER_CREATURE_EVOLUTIONS }, (_, index) => {
-    const stem = `${directory}/evo${index + 1}`;
-    return [getCreatureAnimationPath(stem), `${stem}.json`, `${stem}.webp`];
-  }).flat();
-});
+export const SLIME_DIRECTORY = "./assets/creatures/slime";
+export const PLAYER_CREATURE_ASSETS = [
+  ...[".webp", ".json", CREATURE_ANIMATION_EXTENSION].map((extension) => `${SLIME_DIRECTORY}/evo1${extension}`),
+  ...ANIMATED_PLAYER_WORLDS.flatMap((world) => {
+    const directory = getRivalArtDirectory(WORLD_CREATURES[world][0]);
+    return Array.from({ length: PLAYER_CREATURE_EVOLUTIONS }, (_, index) => {
+      const stem = `${directory}/evo${index + 1}`;
+      return [getCreatureAnimationPath(stem), `${stem}.json`, `${stem}.webp`];
+    }).flat();
+  }),
+];
 
 export function getRivalArtDirectory(creature: Creature) {
   return `./assets/creatures/${creature}`;

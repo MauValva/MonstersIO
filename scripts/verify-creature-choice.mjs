@@ -11,7 +11,9 @@ registerHooks({
         shortCircuit: true,
       };
     }
-    return nextResolve(context.parentURL?.includes("/src/") && /^(\.\.\/)+[\w/-]+$|^\.\/[\w/-]+$/.test(specifier) ? `${specifier}.ts` : specifier, context);
+    const local = context.parentURL?.includes("/src/") || context.parentURL?.endsWith("/vite.config.ts");
+    const modulePath = /^(\.\.\/)+[\w/-]+$|^\.\/[\w/-]+$/.test(specifier);
+    return nextResolve(local && modulePath ? `${specifier}.ts` : specifier, context);
   },
 });
 
@@ -58,7 +60,7 @@ for (const [index, world] of CAMPAIGN_WORLDS.entries()) {
 
 assert.equal(shouldOpenCreatureChoice(4), false);
 assert.equal(shouldOpenCreatureChoice(5), true);
-assert.equal(shouldOpenCreatureChoice(18), true);
+assert.equal(shouldOpenCreatureChoice(12), true);
 assert.equal(shouldOpenCreatureChoice(18, "leao"), false);
 
 const old = normalizeWorldSave({ player: {}, upgrades: {}, delivered: 3, globalDelivered: 233 });
@@ -132,13 +134,25 @@ for (const amount of [4, 5, 12]) {
     state.ensureCards(grass);
     const progression = createProgressionSystem(WORLD_EVOLUTION_CONFIGS[grass], { delivered: restored ? amount : 0 });
     const delivery = progression.recordDelivery(restored ? 0 : amount);
-    assert.equal(state.chooseFirstIfReady(grass, delivery.delivered), amount >= 5);
-    assert.equal(state.player(grass), amount >= 5 ? "abelha" : undefined);
-    assert.equal(state.chooseFirstIfReady(grass, delivery.delivered), false);
+    if (restored) state.restore(grass, { ...old, delivered: amount });
+    assert.equal(state.player(grass), undefined);
+    assert.equal(shouldOpenCreatureChoice(delivery.delivered, state.player(grass)), amount >= 5);
+    if (amount >= 5) assert.equal(state.choose(grass, "leao"), true);
+    assert.equal(shouldOpenCreatureChoice(delivery.delivered, state.player(grass)), false);
     assert.equal(delivery.shouldEvolve, amount === 12);
     if (delivery.shouldEvolve) progression.completeEvolution(delivery.unlockedIndex);
     assert.equal(progression.stageIndex, amount === 12 ? 1 : 0);
     assert.equal(progression.delivered, amount);
   }
+}
+for (const world of CAMPAIGN_WORLDS) {
+  for (const [eggs, form] of [[5, 1], [9, 1], [10, 2], [12, 2], [18, 3], [40, 4]]) {
+    const progression = createProgressionSystem(WORLD_EVOLUTION_CONFIGS[world]);
+    assert.equal(progression.recordDelivery(eggs).unlockedIndex + 1, form);
+  }
+}
+const { BUILD_ASSET_PATHS } = await import("../vite.config.ts");
+for (const extension of [".anim.bin", ".json", ".webp"]) {
+  assert.ok(BUILD_ASSET_PATHS.includes(`./assets/creatures/slime/evo1${extension}`));
 }
 console.log("Creature choice checks passed (5 worlds, migration, storage and deliveries)");

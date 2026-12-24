@@ -1,5 +1,5 @@
 import type { Container } from "pixi.js";
-import { getRivalArtDirectory, PLAYER_CREATURE_EVOLUTIONS } from "../../assets";
+import { getRivalArtDirectory, PLAYER_CREATURE_EVOLUTIONS, SLIME_DIRECTORY } from "../../assets";
 import { type CampaignWorld, type Creature } from "../../config/world-creatures";
 import {
   createAnimatedCreature, forgetAnimatedCreatureResource, loadAnimatedCreature,
@@ -15,7 +15,7 @@ export function createPlayerCreature(
   setActive: (active: boolean) => void,
   resources = defaultResources,
 ) {
-  let requested: { creature: Creature; evolution: number } | undefined;
+  let requested: { creature: Creature | undefined; evolution: number } | undefined;
   let retained: { creature: Creature; evolutions: ReadonlySet<number> } | undefined;
   let preloaded: Creature | undefined;
   let active: ReturnType<typeof createAnimatedCreature> | undefined;
@@ -48,9 +48,10 @@ export function createPlayerCreature(
 
   async function show(request: NonNullable<typeof requested>) {
     const { creature, evolution } = request;
-    const resource = await resources.load(getRivalArtDirectory(creature), evolution);
+    const directory = creature ? getRivalArtDirectory(creature) : SLIME_DIRECTORY;
+    const resource = await resources.load(directory, evolution);
     if (!resource || requested !== request ||
-        getPlayerCreature(getWorld()) !== creature || getStageIndex() + 1 !== evolution) return;
+        getPlayerCreature(getWorld()) !== creature || (creature && getStageIndex() + 1 !== evolution)) return;
     active = createAnimatedCreature(resource, motion);
     player.addChild(active.container);
     setActive(true);
@@ -58,8 +59,8 @@ export function createPlayerCreature(
 
   function refresh() {
     const creature = getPlayerCreature(getWorld());
-    const evolution = getStageIndex() + 1;
-    const next = creature && evolution >= 1 && evolution <= PLAYER_CREATURE_EVOLUTIONS
+    const evolution = creature ? getStageIndex() + 1 : 1;
+    const next = evolution >= 1 && evolution <= PLAYER_CREATURE_EVOLUTIONS
       ? { creature, evolution }
       : undefined;
     if (requested?.creature === next?.creature && requested?.evolution === next?.evolution) return;
@@ -67,6 +68,7 @@ export function createPlayerCreature(
       motion.heading = 0;
       motion.turn = 0;
     }
+    if (requested && !requested.creature && creature) resources.forget(SLIME_DIRECTORY, 1);
     requested = next;
     if (preloaded === creature) preloaded = undefined;
     active?.destroy();

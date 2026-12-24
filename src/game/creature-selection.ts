@@ -1,6 +1,6 @@
 import { CAMPAIGN_WORLDS, type CampaignWorld, type Creature } from "../config/world-creatures";
 import { getRivalCast } from "../systems/creatures/rival-cast";
-import { getCreatureCards, migrateWorldSave, shouldOpenCreatureChoice, type CreatureCards } from "./creature-choice";
+import { getCreatureCards, migrateWorldSave, type CreatureCards } from "./creature-choice";
 import type { WorldSaveState } from "./save-game";
 
 export type CreatureSelections = Partial<Record<CampaignWorld, { cards: CreatureCards; chosen?: Creature }>>;
@@ -37,9 +37,5 @@ export function createCreatureSelection(random: () => number, saved: CreatureSel
     return save;
   }
 
-  function chooseFirstIfReady(world: CampaignWorld, delivered: number) {
-    return shouldOpenCreatureChoice(delivered, player(world)) && choose(world, ensureCards(world)[0]);
-  }
-
-  return { player, rivals, ensureCards, choose, restore, chooseFirstIfReady, snapshot: () => ({ ...selections }) };
+  return { player, rivals, ensureCards, choose, restore, snapshot: () => ({ ...selections }) };
 }

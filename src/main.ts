@@ -1,11 +1,14 @@
 import "./style.css";
 import { poki } from "./platform/poki";
-import { GAME_ASSETS, PLAYER_CREATURE_EVOLUTIONS } from "./assets";
+import { GAME_ASSETS, PLAYER_CREATURE_EVOLUTIONS, SLIME_DIRECTORY } from "./assets";
 import { createSceneAssetRegistry } from "./assets/scene-asset-registry";
 import { SHARED_ASSET_MANIFEST } from "./assets/shared-assets";
 import { gridTextures } from "./art-textures";
 import { createUpgradeAssetLoader } from "./upgrade-assets";
 import { createLevelManager } from "./levels/level-manager";
+import { shouldOpenCreatureChoice, CREATURE_MENU_DELAY, CREATURE_MENU_RETRY_MS } from "./game/creature-choice";
+import { openCreatureMenu, preloadCreatureMenu } from "./ui/creature-menu";
+import { loadAnimatedCreature } from "./systems/creatures/animated-creature";
 import { createCreatureSelection } from "./game/creature-selection";
 import { REGISTERED_WORLD_IDS, type LevelId } from "./levels/level-types";
 import { createSceneRuntime } from "./levels/scene-runtime";
@@ -22,6 +25,7 @@ import {
 } from "./config/campaign-config";
 import { CampaignManager } from "./campaign/campaign-manager";
 import {
+  CREATURE_CHOICE_EGGS,
   getWorldEvolutionConfig,
 } from "./config/world-evolution-config";
 import { createEggSystem } from "./systems/eggs/egg-system";
@@ -34,7 +38,7 @@ import {
   createPlayerSystem,
   type PlayerUpgrades,
 } from "./systems/player/player-system";
-import { createPlayerCreaturePoses } from "./systems/player/player-creature-pose";
+import { createPlayerCreaturePoses, renderPose } from "./systems/player/player-creature-pose";
 import { createProgressionSystem } from "./systems/progression/progression-system";
 import {
   createPacingDirector,
@@ -210,7 +214,28 @@ async function bootstrap() {
   selection.ensureCards(initialWorldId);
   const savedWorld = savedGame ? normalizeWorldSave(savedGame.worlds[initialWorldId]) : null;
   const restoredWorld = savedWorld ? selection.restore(initialWorldId, savedWorld) : null;
-  if (restoredWorld) selection.chooseFirstIfReady(initialWorldId, restoredWorld.delivered);
+  let menuResources: Awaited<ReturnType<typeof preloadCreatureMenu>> | undefined;
+  let menuLoading = false;
+  let menuRetryAfter = 0;
+  let slimePose: Texture | undefined;
+  let choiceDelay: number | null = null;
+  let choosing = false;
+  let transformingSlime = false;
+
+  function preloadMenu(worldId: LevelId) {
+    if (selection.player(worldId) || menuLoading || menuResources || performance.now() < menuRetryAfter) return;
+    menuLoading = true;
+    preloadCreatureMenu(selection.ensureCards(worldId)).then((resources) => {
+      menuResources = resources;
+    }).catch((error: unknown) => {
+      console.error("Creature menu preload failed; will retry", error);
+      menuRetryAfter = performance.now() + CREATURE_MENU_RETRY_MS;
+    }).finally(() => { menuLoading = false; });
+    loadAnimatedCreature(SLIME_DIRECTORY, 1).then((resource) => {
+      if (resource && !slimePose) slimePose = renderPose(app.renderer, resource);
+    }).catch(console.error);
+  }
+  preloadMenu(initialWorldId);
   const milestones = createMilestoneTracker(
     savedGame?.milestones ??
       (savedGame && restoredWorld
@@ -274,8 +299,9 @@ async function bootstrap() {
     });
   }
   eggMineMarkers.visible = false;
+  const initialForm = selection.player(initialWorldId) ? (restoredWorld?.stageIndex ?? 0) + 1 : 0;
   const worldSignCounter = new Text({
-    text: initialWorld.sign ? `1/${initialWorld.sign.evolutionCount}` : "",
+    text: initialWorld.sign ? `${initialForm}/${initialWorld.sign.evolutionCount}` : "",
     style: new TextStyle({
       fontFamily: "Arial",
       fontSize: 19,
@@ -424,6 +450,8 @@ async function bootstrap() {
   const basePreviewEvolution = new Sprite(playerEvolutionTexture);
   const basePreviewEvolutionColor = new Sprite(playerEvolutionTexture);
   const basePreviewFillMask = new Graphics();
+  const questionMark = label("?", 52);
+  questionMark.anchor.set(0.5);
   const portalProgressText = new Text({
     text: "",
     style: new TextStyle({
@@ -456,6 +484,7 @@ async function bootstrap() {
     basePreviewBody,
     basePreviewEyes,
     portalProgressText,
+    questionMark,
   );
   const nestInteractionIndicator = new Graphics();
   base.addChild(
@@ -547,7 +576,9 @@ async function bootstrap() {
     const { sign } = getActiveWorld();
     if (!sign) return;
     const { evolutionCount } = sign;
-    const evolution = Math.min(evolutionCount, Math.max(1, progression.localEvolutionLevel + 1));
+    const evolution = selection.player(levelManager.activeId)
+      ? Math.min(evolutionCount, progression.localEvolutionLevel + 1)
+      : 0;
     worldSignCounter.text = `${evolution}/${evolutionCount}`;
   }
   const playerSystem = createPlayerSystem({
@@ -2488,7 +2519,7 @@ async function bootstrap() {
   }
 
   let previewState:
-    | { world: LevelId | null; skin: number; delivered: number; evolving: boolean; portal: boolean }
+    | { world: LevelId | null; chosen: boolean; skin: number; delivered: number; evolving: boolean; portal: boolean }
     | undefined;
   const creaturePoses = createPlayerCreaturePoses(app.renderer, playerSystem.getCreatureResources, () => {
     previewState = undefined;
@@ -2505,8 +2536,10 @@ async function bootstrap() {
   const CHARACTER_MASK_END_OFFSET = 0.18;
   const CHARACTER_MASK_LAST_EGGS_BOOST = 0.07;
   function redrawBasePreview() {
+    const chosen = Boolean(selection.player(levelManager.activeId));
     if (
       previewState?.world === levelManager.activeId &&
+      previewState.chosen === chosen &&
       previewState.skin === progression.stageIndex &&
       previewState.delivered === baseVisualDelivered &&
       previewState.evolving === evolving &&
@@ -2515,6 +2548,7 @@ async function bootstrap() {
       return;
     previewState = {
       world: levelManager.activeId,
+      chosen,
       skin: progression.stageIndex,
       delivered: baseVisualDelivered,
       evolving,
@@ -2574,6 +2608,10 @@ async function bootstrap() {
       : progress;
     basePreview.visible = isPortalPreview ||
       (nextIndex > progression.stageIndex && !evolving);
+    questionMark.visible = !chosen;
+    questionMark.position.set(0, -basePreview.y);
+    basePreviewEvolution.visible = chosen;
+    basePreviewEvolutionColor.visible = chosen;
     const radius = 37 * nextStage.scale;
     basePreviewEvolution.texture = previewTexture;
     basePreviewEvolutionColor.texture = previewTexture;
@@ -3267,6 +3305,7 @@ async function bootstrap() {
 
   let uiState:
     | {
+        chosen: boolean;
         delivered: number;
         currency: number;
         speed: number;
@@ -3282,8 +3321,10 @@ async function bootstrap() {
     const displayedDelivered = depositing
       ? baseVisualDelivered
       : progression.delivered;
+    const chosen = Boolean(selection.player(levelManager.activeId));
     if (
-      uiState?.delivered === displayedDelivered &&
+      uiState?.chosen === chosen &&
+      uiState.delivered === displayedDelivered &&
       uiState.currency === currency &&
       uiState.speed === upgrades.speed &&
       uiState.pickup === upgrades.pickupRadius &&
@@ -3293,6 +3334,7 @@ async function bootstrap() {
     )
       return;
     uiState = {
+      chosen,
       delivered: displayedDelivered,
       currency,
       speed: upgrades.speed,
@@ -3301,7 +3343,7 @@ async function bootstrap() {
       rival1: enemies[0].collected,
       rival2: enemies[1].collected,
     };
-    const nextThreshold = progression.getNextThreshold(displayedDelivered);
+    const nextThreshold = chosen ? progression.getNextThreshold(displayedDelivered) : CREATURE_CHOICE_EGGS;
     progressText.text = `${displayedDelivered} / ${nextThreshold}`;
     progressText.scale.set(1);
     progressText.scale.set(Math.min(1, PROGRESS_TEXT_AREA.maxWidth / progressText.width));
@@ -3657,7 +3699,7 @@ async function bootstrap() {
   joystick.visible = false;
   app.stage.on("pointerdown", (e) => {
     const p = e.global;
-    if (upgradeMenuOpen || evolving) return;
+    if (upgradeMenuOpen || evolving || choiceDelay !== null || choosing) return;
     if (p.y < 170 || (upgradePanel.visible && p.x < 280 && p.y > 240)) return;
     startGameplay();
     joystickActive = true;
@@ -3724,7 +3766,7 @@ async function bootstrap() {
     ...qaShortcutCodes,
   ]);
   window.addEventListener("keydown", (event) => {
-    if (!keyboardCodes.has(event.code)) return;
+    if (!keyboardCodes.has(event.code) || choiceDelay !== null || choosing || transformingSlime) return;
     event.preventDefault();
     if (event.code === "KeyE") {
       // QA shortcut: play the same portal transition used by the game and
@@ -3798,6 +3840,9 @@ async function bootstrap() {
   ]);
   await pokiReady;
   poki.loadingFinished();
+  if (shouldOpenCreatureChoice(progression.delivered, selection.player(levelManager.activeId))) {
+    choiceDelay = 0;
+  }
 
   function distance(a: Point, b: Point) {
     return Math.hypot(a.x - b.x, a.y - b.y);
@@ -4351,7 +4396,7 @@ async function bootstrap() {
 
   function refreshEvolutionCreatureSprites() {
     if (!evolving || !evolutionLayout || evolutionTarget >= progression.stages.length) return;
-    const previous = getEvolutionCreaturePose(evolutionTarget - 1);
+    const previous = transformingSlime ? slimePose : getEvolutionCreaturePose(evolutionTarget - 1);
     const next = getEvolutionCreaturePose(evolutionTarget);
     if ((!previous || previous === previousEvolutionSprite.texture) &&
         (!next || next === nextEvolutionSprite.texture)) return;
@@ -4517,6 +4562,7 @@ async function bootstrap() {
       return;
     }
     selection.ensureCards(worldId);
+    preloadMenu(worldId);
     progression.prepareForNewWorld(getWorldEvolutionConfig(worldId));
     currency = 0;
     upgradePoints = 0;
@@ -4617,7 +4663,8 @@ async function bootstrap() {
     basePreview.scale.set(1);
     nestPreviewJuiceActive = false;
     const previousIndex = Math.max(0, nextIndex - 1);
-    configureEvolutionSprite(previousEvolutionSprite, previousIndex, !isNewWorldTransition);
+    configureEvolutionSprite(previousEvolutionSprite, previousIndex, !isNewWorldTransition && !transformingSlime);
+    if (transformingSlime && slimePose) previousEvolutionSprite.texture = slimePose;
     configureEvolutionSprite(nextEvolutionSprite, nextIndex, !isNewWorldTransition);
     previousEvolutionSprite.visible = !isNewWorldTransition;
     nextEvolutionSprite.visible = isNewWorldTransition;
@@ -4911,7 +4958,15 @@ async function bootstrap() {
       nestPreviewJuiceElapsed = 0;
       nestPreviewJuiceActive = true;
     }
-    if (evolutionTarget === UPGRADE_CONFIG.stationLocalEvolution) {
+    if (transformingSlime) {
+      transformingSlime = false;
+      slimePose?.destroy(true);
+      slimePose = undefined;
+      if (gameplayStarted) poki.gameplayStart();
+      else startGameplay();
+    }
+    // A large delivery can jump past this evolution; unlocking twice does nothing.
+    if (evolutionTarget >= UPGRADE_CONFIG.stationLocalEvolution && evolutionTarget < progression.stages.length) {
       unlockUpgradeStationTutorial();
     }
     const fugitiveDesign = getActiveLevelDesign().fugitive;
@@ -5170,7 +5225,9 @@ async function bootstrap() {
     if (restoredFromSave) {
       resumeLearnedProgress();
       const delivery = progression.recordDelivery(0);
-      if (delivery.shouldEvolve) pendingEvolutionIndex = delivery.unlockedIndex;
+      if (delivery.shouldEvolve && selection.player(levelManager.activeId)) {
+        pendingEvolutionIndex = delivery.unlockedIndex;
+      }
       ensureNextCards();
       updateUI();
     }
@@ -5235,8 +5292,48 @@ async function bootstrap() {
     if (document.visibilityState === "hidden") saveProgress();
   });
 
+  function hideBootCover() {
+    bootCover.visible = false;
+    header.visible = false;
+    hint.visible = false;
+  }
+
+  function updateCreatureChoice(dt: number) {
+    const worldId = getActiveLevel().id;
+    preloadMenu(worldId);
+    if (choiceDelay === null) return;
+    choiceDelay -= dt;
+    if (choiceDelay > 0 || !menuResources) return;
+    choiceDelay = null;
+    choosing = true;
+    // A loaded save opens the menu before the first world frame, which lifts the cover.
+    hideBootCover();
+    pressedKeys.clear();
+    releaseJoystick();
+    if (gameplayStarted) poki.gameplayStop();
+    openCreatureMenu(app, menuResources, () => player.toGlobal({ x: 0, y: 0 }), (creature) => {
+      if (!selection.choose(worldId, creature)) throw new Error("Invalid creature choice");
+      saveProgress();
+      menuResources = undefined;
+      choosing = false;
+      transformingSlime = true;
+      const target = progression.recordDelivery(0).unlockedIndex;
+      pendingCreatureEvolution = target > 0 ? target + 1 : undefined;
+      retainCreaturePoses();
+      startEvolutionFeedback(target);
+      updateUI();
+    });
+  }
+
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000;
+    if (transformingSlime) {
+      updateEvolutionFeedback(dt);
+      return;
+    }
+    if (choosing) return;
+    updateCreatureChoice(dt);
+    if (choiceDelay !== null || choosing) return;
     levelManager.update(dt);
     if (!evolving) syncActiveLevelDesign();
     updateUpgradeTutorialHand(dt);
@@ -5833,7 +5930,7 @@ async function bootstrap() {
         0,
       );
       pendingDelivery = progression.recordDelivery(depositProgress);
-      if (pendingDelivery.shouldEvolve) {
+      if (pendingDelivery.shouldEvolve && selection.player(levelManager.activeId)) {
         pendingCreatureEvolution = pendingDelivery.unlockedIndex + 1;
         retainCreaturePoses();
         // A jump destroys the pose the nest is showing, even with the same egg count.
@@ -5931,14 +6028,14 @@ async function bootstrap() {
         depositEggOrigins = [];
         depositArrivals = [];
         depositing = false;
-        const chosen = selection.chooseFirstIfReady(campaignManager.getCurrentWorldId(), delivery.delivered);
-        if (chosen) {
-          retainCreaturePoses();
-          previewState = undefined;
+        if (shouldOpenCreatureChoice(delivery.delivered, selection.player(levelManager.activeId))) {
+          choiceDelay = CREATURE_MENU_DELAY;
+          pendingDelivery = null;
           saveProgress();
+          updateUI();
+          return;
         }
         if (delivery.shouldEvolve) {
-          if (chosen) redrawPlayer();
           pendingEvolutionIndex = delivery.unlockedIndex;
           evolutionDelayRemaining = DEPOSIT_FEEDBACK.evolutionDelay;
         } else {
@@ -6111,11 +6208,7 @@ async function bootstrap() {
     // the camera decides when the cover goes away.
     if (!bootCover.destroyed && cameraReady) {
       bootReadyFrames += 1;
-      if (bootReadyFrames >= 1) {
-        bootCover.visible = false;
-        header.visible = false;
-        hint.visible = false;
-      }
+      if (bootReadyFrames >= 1) hideBootCover();
     }
     updateEvolutionFeedback(dt);
     updatePostEvolutionOpportunity(dt);

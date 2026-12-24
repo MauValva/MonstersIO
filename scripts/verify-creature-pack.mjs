@@ -33,7 +33,7 @@ function roundTrip(document) {
 
 const root = fileURLToPath(new URL("../public/assets/creatures", import.meta.url));
 const files = readdirSync(root, { recursive: true }).filter((file) => file.endsWith(".anim.json"));
-assert.equal(files.length, 111);
+assert.equal(files.length, 112);
 const nativeDecompression = globalThis.DecompressionStream;
 assert.equal(typeof nativeDecompression, "function");
 
