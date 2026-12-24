@@ -77,7 +77,7 @@ export function createLayeredWorld(
     portal: { texture: prefix + "Portal", size: WATER_PORTAL_SIZE, ...(!last && { nestPreviewWidth: WATER_WORLD.portal.nestPreviewWidth }) },
     actorShadow: shadow,
     tutorial: { worldId, enabled: false, objectives: [] },
-    sign: { evolutionCount: 10, refreshOnEntry: true, alwaysLocked: last },
+    sign: last ? null : { evolutionCount: 10, refreshOnEntry: true },
     openingChase: false,
     rivalsUnlockStageIndex: 0,
     upgradeTutorial: false,
@@ -90,7 +90,7 @@ export function createLayeredWorld(
   };
   function createLevel(context: SceneContext, assets: SceneAssetRegistry) {
     const scenery = createLayeredScenery(assets, {
-      manifest: layers, sceneryId, objectId,
+      manifest: layers, sceneryId, objectId, hasSign: !last,
       hideouts: { positions: design.hideouts, ...hideout },
       shadow, fallbackColor,
     });

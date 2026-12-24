@@ -52,7 +52,7 @@ export const GRASS_WORLD: WorldData = {
       { id: "upgrade-station", target: "UPGRADE" },
     ],
   },
-  sign: { evolutionCount: 10, refreshOnEntry: false, alwaysLocked: false },
+  sign: { evolutionCount: 10, refreshOnEntry: false },
   openingChase: true,
   rivalsUnlockStageIndex: 1,
   upgradeTutorial: true,

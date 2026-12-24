@@ -7,7 +7,7 @@ import type { WorldObjectArt } from "../world/world-objects";
 import type { FixedShadowStyle } from "../world/world-scenery";
 import type { SceneTutorialConfig } from "../config/scene-tutorial-config";
 
-export const REGISTERED_WORLD_IDS = ["grass-world", "water-world", "desert-world", "ice-world"] as const;
+export const REGISTERED_WORLD_IDS = ["grass-world", "water-world", "desert-world", "ice-world", "lava-world"] as const;
 export type LevelId = (typeof REGISTERED_WORLD_IDS)[number];
 
 type SpriteSize = { width: number; height: number };
@@ -32,7 +32,7 @@ export type WorldData = {
   portal: { texture: string; size?: SpriteSize; nestPreviewWidth?: number };
   actorShadow?: FixedShadowStyle;
   tutorial: SceneTutorialConfig;
-  sign: { evolutionCount: number; refreshOnEntry: boolean; alwaysLocked: boolean };
+  sign: { evolutionCount: number; refreshOnEntry: boolean } | null;
   openingChase: boolean;
   rivalsUnlockStageIndex: number;
   upgradeTutorial: boolean;

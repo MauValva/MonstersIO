@@ -272,7 +272,7 @@ async function bootstrap() {
   }
   eggMineMarkers.visible = false;
   const worldSignCounter = new Text({
-    text: `1/${initialWorld.sign.evolutionCount}`,
+    text: initialWorld.sign ? `1/${initialWorld.sign.evolutionCount}` : "",
     style: new TextStyle({
       fontFamily: "Arial",
       fontSize: 19,
@@ -541,7 +541,9 @@ async function bootstrap() {
   let restoreSavedSession = Boolean(restoredWorld);
   const powerUpManager = createPowerUpManager();
   function refreshWorldSignCounter() {
-    const { evolutionCount } = getActiveWorld().sign;
+    const { sign } = getActiveWorld();
+    if (!sign) return;
+    const { evolutionCount } = sign;
     const evolution = Math.min(evolutionCount, Math.max(1, progression.localEvolutionLevel + 1));
     worldSignCounter.text = `${evolution}/${evolutionCount}`;
   }
@@ -4859,8 +4861,9 @@ async function bootstrap() {
       portalActivationFx.visible = true;
       nestSprite.visible = true;
       base.visible = true;
-      worldSign.node.visible = true;
+      worldSign.node.visible = getActiveWorld().sign !== null;
       progression.enterActiveWorld();
+      refreshWorldSignCounter();
       camera.visible = true;
       player.visible = true;
       player.position.copyFrom(activeDesign.player.initialPosition);
@@ -5097,7 +5100,8 @@ async function bootstrap() {
     } else {
       nestSprite.scale.set(1 / IMAGE_SCALE);
     }
-    if (sign.refreshOnEntry) refreshWorldSignCounter();
+    worldSign.node.visible = sign !== null;
+    if (sign?.refreshOnEntry) refreshWorldSignCounter();
     actorShadows.setStyle(actorShadow);
     base.position.copyFrom(design.nest.position);
     // Keep the upgrade station close to the active player's Nest in both worlds.
@@ -5246,8 +5250,7 @@ async function bootstrap() {
     if (firstGoldMineSpawned && goldMineSnapshot.state === "EXHAUSTED") {
       eggMineMarkersRetired = true;
     }
-    worldSign.setLocked(getActiveWorld().sign.alwaysLocked ||
-      (!progression.isPortalActive && !progression.isPortalCompleted));
+    worldSign.setLocked(!progression.isPortalActive && !progression.isPortalCompleted);
     eggMineMarkers.visible =
       getActiveWorld().showMineMarkers &&
       !eggMineMarkersRetired &&

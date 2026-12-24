@@ -27,6 +27,7 @@ const { WATER_LEVEL_DESIGN } = await import(
 );
 const { DESERT_LEVEL_DESIGN } = await import("../src/levels/desert/desert-level-design.ts");
 const { ICE_LEVEL_DESIGN } = await import("../src/levels/ice/ice-level-design.ts");
+const { LAVA_LEVEL_DESIGN } = await import("../src/levels/lava/lava-level-design.ts");
 const { createEggSystem } = await import("../src/systems/eggs/egg-system.ts");
 const { createGuardSystem } = await import("../src/systems/enemies/guard-system.ts");
 const { drawGuardCrab } = await import("../src/systems/enemies/guard-art.ts");
@@ -43,6 +44,7 @@ const designs = {
   "water-world": WATER_LEVEL_DESIGN,
   "desert-world": DESERT_LEVEL_DESIGN,
   "ice-world": ICE_LEVEL_DESIGN,
+  "lava-world": LAVA_LEVEL_DESIGN,
 };
 const designFor = (worldId) => designs[worldId];
 const hideoutsFor = (worldId) => designFor(worldId).hideouts ?? PLANT_POSITIONS;
@@ -246,7 +248,7 @@ function assertPostValid(fixture, guard, otherPosts) {
   assert.equal(grass.guards.length, 0, "guard removed below evolution 4");
 }
 
-const sharedLayoutWorlds = ["water-world", "desert-world", "ice-world"];
+const sharedLayoutWorlds = ["water-world", "desert-world", "ice-world", "lava-world"];
 for (const world of sharedLayoutWorlds) {
   const fixture = createFixture({ world, evolution: 3 });
   fixture.advance(0.016);

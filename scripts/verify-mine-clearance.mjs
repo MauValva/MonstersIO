@@ -12,6 +12,7 @@ const { GRASS_LEVEL_DESIGN } = await import("../src/levels/grass/grass-level-des
 const { WATER_LEVEL_DESIGN } = await import("../src/levels/water/water-level-design.ts");
 const { DESERT_LEVEL_DESIGN } = await import("../src/levels/desert/desert-level-design.ts");
 const { ICE_LEVEL_DESIGN } = await import("../src/levels/ice/ice-level-design.ts");
+const { LAVA_LEVEL_DESIGN } = await import("../src/levels/lava/lava-level-design.ts");
 hooks.deregister();
 
 // Drawn sizes in world units: the mine art, and the widest hideout that
@@ -26,6 +27,7 @@ const worlds = [
   { design: WATER_LEVEL_DESIGN, hideouts: WATER_LEVEL_DESIGN.hideouts },
   { design: DESERT_LEVEL_DESIGN, hideouts: DESERT_LEVEL_DESIGN.hideouts },
   { design: ICE_LEVEL_DESIGN, hideouts: ICE_LEVEL_DESIGN.hideouts },
+  { design: LAVA_LEVEL_DESIGN, hideouts: LAVA_LEVEL_DESIGN.hideouts },
 ];
 
 for (const { design, hideouts } of worlds) {

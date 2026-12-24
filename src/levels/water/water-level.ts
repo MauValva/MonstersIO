@@ -41,7 +41,7 @@ export const WATER_WORLD: WorldData = {
   portal: { texture: "waterWorldPortal", size: WATER_PORTAL_SIZE, nestPreviewWidth: 300 },
   actorShadow: shadow,
   tutorial: { worldId: "water-world", enabled: false, objectives: [] },
-  sign: { evolutionCount: 10, refreshOnEntry: true, alwaysLocked: false },
+  sign: { evolutionCount: 10, refreshOnEntry: true },
   openingChase: false,
   rivalsUnlockStageIndex: 0,
   upgradeTutorial: false,

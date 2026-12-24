@@ -66,6 +66,11 @@ export const WORLD_EVOLUTION_CONFIGS: Readonly<
     stages: namedStages("Ice"),
     portalEggRequirement: SHARED_PORTAL_EGGS,
   },
+  "lava-world": {
+    worldId: "lava-world",
+    stages: namedStages("Lava"),
+    portalEggRequirement: SHARED_PORTAL_EGGS,
+  },
 };
 
 export function getWorldEvolutionConfig(worldId: LevelId) {

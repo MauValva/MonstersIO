@@ -43,13 +43,14 @@ export function getRivalArtDirectory(creature: Creature) {
   return `./assets/creatures/${creature}`;
 }
 
-const rivalFallbacks = (world: "desert-world" | "ice-world") => getRivalCast(world).map((creature, index) =>
+const rivalFallbacks = (world: "desert-world" | "ice-world" | "lava-world") => getRivalCast(world).map((creature, index) =>
   index === 0
     ? `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS.hatchling}-idle.webp`
     : getPlayerFallbackPath(creature));
 
 export const DESERT_WORLD_RIVAL_FALLBACKS = rivalFallbacks("desert-world");
 export const ICE_WORLD_RIVAL_FALLBACKS = rivalFallbacks("ice-world");
+export const LAVA_WORLD_RIVAL_FALLBACKS = rivalFallbacks("lava-world");
 
 const animatedRivalAssets = ANIMATED_RIVAL_WORLDS.flatMap((world) =>
   getRivalCast(world).flatMap((creature, index) =>
@@ -59,7 +60,7 @@ const animatedRivalAssets = ANIMATED_RIVAL_WORLDS.flatMap((world) =>
     }),
   ),
 );
-export const RIVAL_ART_ASSETS = [...new Set([...animatedRivalAssets, ...DESERT_WORLD_RIVAL_FALLBACKS, ...ICE_WORLD_RIVAL_FALLBACKS])]
+export const RIVAL_ART_ASSETS = [...new Set([...animatedRivalAssets, ...DESERT_WORLD_RIVAL_FALLBACKS, ...ICE_WORLD_RIVAL_FALLBACKS, ...LAVA_WORLD_RIVAL_FALLBACKS])]
   .filter((path) => !PLAYER_CREATURE_ASSETS.includes(path));
 
 export const GUARD_CRAB_DIRECTORY = "./assets/creatures/caranguejo";
@@ -114,6 +115,7 @@ const FULL_SCENERY_NAMES = [
 export const WATER_WORLD_SCENERY_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWorld/v3', FULL_SCENERY_NAMES);
 export const DESERT_WORLD_SCENERY_ASSETS = /* @__PURE__ */ sceneryAssets('DesertWorld/v3', FULL_SCENERY_NAMES);
 export const ICE_WORLD_SCENERY_ASSETS = /* @__PURE__ */ sceneryAssets('IceWorld/v3', FULL_SCENERY_NAMES);
+export const LAVA_WORLD_SCENERY_ASSETS = /* @__PURE__ */ sceneryAssets('LavaWorld/v3', FULL_SCENERY_NAMES);
 
 const WORLD_OBJECT_NAMES = [
   'base-melhorias',
@@ -136,3 +138,4 @@ export const GRASS_WORLD_OBJECT_ASSETS = sceneryAssets('GrassWorld/v3/objetos', 
 export const WATER_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('WaterWorld/v3/objetos', WORLD_OBJECT_NAMES);
 export const DESERT_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('DesertWorld/v3/objetos', WORLD_OBJECT_NAMES);
 export const ICE_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('IceWorld/v3/objetos', WORLD_OBJECT_NAMES);
+export const LAVA_WORLD_OBJECT_ASSETS = /* @__PURE__ */ sceneryAssets('LavaWorld/v3/objetos', WORLD_OBJECT_NAMES.filter((name) => !name.startsWith('placa-')));

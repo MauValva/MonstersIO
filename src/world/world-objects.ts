@@ -4,8 +4,8 @@ import { IMAGE_SCALE, SHADOW_DROP } from "./world-scenery";
 
 /** The object art of one world; every world uses these names, sizes and pivots. */
 export type WorldObjectArt = {
-  signBase: Texture;
-  signLock: Texture;
+  signBase?: Texture;
+  signLock?: Texture;
   mineBase: Texture;
   mineGold: Texture;
   mineWarning: Texture;
@@ -43,8 +43,8 @@ export function createWorldSign(
   function setArt(art: WorldObjectArt | null) {
     base.texture = art?.signBase ?? Texture.EMPTY;
     lock.texture = art?.signLock ?? Texture.EMPTY;
-    lock.visible = locked && art !== null;
-    counter.visible = art !== null;
+    base.visible = counter.visible = base.texture !== Texture.EMPTY;
+    lock.visible = locked && base.visible;
   }
 
   function setLocked(value: boolean) {

@@ -6,8 +6,10 @@ import {
   CREATURE_ANIMATION_EXTENSION,
   DESERT_WORLD_OBJECT_ASSETS,
   ICE_WORLD_OBJECT_ASSETS,
+  LAVA_WORLD_OBJECT_ASSETS,
   DESERT_WORLD_SCENERY_ASSETS,
   ICE_WORLD_SCENERY_ASSETS,
+  LAVA_WORLD_SCENERY_ASSETS,
   getPlayerFallbackPath,
   GUARD_CRAB_ASSETS,
   PLAYER_CREATURE_ASSETS,
@@ -36,10 +38,13 @@ export const BUILD_ASSET_PATHS = [...new Set([
   ...WATER_SCENERY_MANIFEST.assets.map(({ path }) => path),
   ...Object.values(DESERT_WORLD_SCENERY_ASSETS),
   ...Object.values(ICE_WORLD_SCENERY_ASSETS),
+  ...Object.values(LAVA_WORLD_SCENERY_ASSETS),
   ...Object.values(DESERT_WORLD_OBJECT_ASSETS),
   ...Object.values(ICE_WORLD_OBJECT_ASSETS),
+  ...Object.values(LAVA_WORLD_OBJECT_ASSETS),
   getPlayerFallbackPath(WORLD_CREATURES["desert-world"][0]),
   getPlayerFallbackPath(WORLD_CREATURES["ice-world"][0]),
+  getPlayerFallbackPath(WORLD_CREATURES["lava-world"][0]),
 ])];
 
 function isPackedAnimation(path: string) {

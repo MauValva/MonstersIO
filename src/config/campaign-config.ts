@@ -3,6 +3,7 @@ import { GRASS_WORLD, createGrassWorldLevel } from "../levels/grass/grass-level"
 import { WATER_WORLD, createWaterWorldLevel } from "../levels/water/water-level";
 import { DESERT_WORLD, createDesertWorldLevel } from "../levels/desert/desert-level";
 import { ICE_WORLD, createIceWorldLevel } from "../levels/ice/ice-level";
+import { LAVA_WORLD, createLavaWorldLevel } from "../levels/lava/lava-level";
 export { DEFAULT_PLAYER_CLOUD } from "../levels/grass/grass-level";
 
 /** Development-only switch for quickly testing a specific initial Scene. */
@@ -22,6 +23,7 @@ export const WORLD_LEVELS = {
   "water-world": { data: WATER_WORLD, createLevel: createWaterWorldLevel },
   "desert-world": { data: DESERT_WORLD, createLevel: createDesertWorldLevel },
   "ice-world": { data: ICE_WORLD, createLevel: createIceWorldLevel },
+  "lava-world": { data: LAVA_WORLD, createLevel: createLavaWorldLevel },
 } satisfies Record<LevelId, WorldRegistration>;
 
 /**
@@ -29,5 +31,5 @@ export const WORLD_LEVELS = {
  * Keep this list limited to implemented, registered Levels.
  */
 export const CAMPAIGN_CONFIG = {
-  worldOrder: ["grass-world", "water-world", "desert-world", "ice-world"],
+  worldOrder: ["grass-world", "water-world", "desert-world", "ice-world", "lava-world"],
 } as const satisfies { worldOrder: readonly LevelId[] };

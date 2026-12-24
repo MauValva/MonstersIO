@@ -45,23 +45,27 @@ for (const [current, next] of [
   ["grass-world", "water-world"],
   ["water-world", "desert-world"],
   ["desert-world", "ice-world"],
-  ["ice-world", "grass-world"],
+  ["ice-world", "lava-world"],
+  ["lava-world", "grass-world"],
 ]) {
   campaignSession.campaign.activeWorld = current;
   assert(WORLD_LEVELS[current].data.manifest.sceneId === current, "each campaign world loads its own manifest");
   assert(registeredCampaign.getNextWorldId() === next, current + " leads to " + next);
   registeredCampaign.completeCurrentWorld();
-  assert(registeredCampaign.isCampaignCompleted() === (current === "ice-world"),
-    "the campaign only completes after the ice world");
+  assert(registeredCampaign.isCampaignCompleted() === (current === "lava-world"),
+    "the campaign only completes after the lava world");
 }
 const { data: waterData } = WORLD_LEVELS["water-world"];
 const { data: desert } = WORLD_LEVELS["desert-world"];
-assert(waterData.portal.nestPreviewWidth > 0 && !waterData.sign.alwaysLocked, "water previews the portal and unlocks the sign");
+assert(waterData.portal.nestPreviewWidth > 0 && waterData.sign !== null, "water previews the portal and unlocks the sign");
 const { data: ice } = WORLD_LEVELS["ice-world"];
-assert(desert.portal.nestPreviewWidth === waterData.portal.nestPreviewWidth && !desert.sign.alwaysLocked && !desert.tutorial.enabled,
+assert(desert.portal.nestPreviewWidth === waterData.portal.nestPreviewWidth && desert.sign !== null && !desert.tutorial.enabled,
   "desert previews the portal and unlocks the sign");
-assert(ice.portal.nestPreviewWidth === undefined && ice.sign.alwaysLocked && !ice.tutorial.enabled,
-  "ice follows the last-world portal and tutorial rules");
+const { data: lava } = WORLD_LEVELS["lava-world"];
+assert(ice.portal.nestPreviewWidth === waterData.portal.nestPreviewWidth && ice.sign !== null && !ice.tutorial.enabled,
+  "ice previews the portal and unlocks the sign");
+assert(lava.portal.nestPreviewWidth === undefined && lava.sign === null && !lava.tutorial.enabled,
+  "lava has no sign or portal preview and follows the last-world tutorial rules");
 const waterEvolution = getWorldEvolutionConfig("water-world");
 const desertEvolution = getWorldEvolutionConfig("desert-world");
 assert(desertEvolution.portalEggRequirement === 230 && desertEvolution.stages.length === 10,
@@ -77,6 +81,13 @@ assert(iceEvolution.stages.every(({ name, threshold, scale }, index) => {
   const waterStage = waterEvolution.stages[index];
   return name !== waterStage.name && threshold === waterStage.threshold && scale === waterStage.scale;
 }), "ice uses water thresholds and scales with its own stage names");
+const lavaEvolution = getWorldEvolutionConfig("lava-world");
+assert(lavaEvolution.portalEggRequirement === 230 && lavaEvolution.stages.length === 10,
+  "lava has ten forms and its portal requires 230 delivered eggs");
+assert(lavaEvolution.stages.every(({ name, threshold, scale }, index) => {
+  const waterStage = waterEvolution.stages[index];
+  return name !== waterStage.name && threshold === waterStage.threshold && scale === waterStage.scale;
+}), "lava uses water thresholds and scales with its own stage names");
 const session = {
   campaign: { activeWorld: null, completedWorlds: new Set(), data: {} },
   coins: 0,

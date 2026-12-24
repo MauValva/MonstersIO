@@ -8,7 +8,7 @@ export const { data: ICE_WORLD, createLevel: createIceWorldLevel } = createLayer
   shadowColor: 0x14264f,
   fallbackColor: 0x8dc3df,
   hideout: { proportion: 200 / 194, coverProportion: 300 / 291 },
-  last: true,
+  last: false,
 });
 
 export type IceWorldLevel = ReturnType<typeof createIceWorldLevel>;
