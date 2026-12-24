@@ -10,6 +10,7 @@ import { createUpgradeAssetLoader } from "./upgrade-assets";
 import { createLevelManager } from "./levels/level-manager";
 import { shouldOpenCreatureChoice, CREATURE_MENU_DELAY, CREATURE_MENU_RETRY_MS } from "./game/creature-choice";
 import { openCreatureMenu, preloadCreatureMenu } from "./ui/creature-menu";
+import { createChoicePreload } from "./systems/creatures/choice-preload";
 import { loadAnimatedCreature } from "./systems/creatures/animated-creature";
 import { createCreatureSelection } from "./game/creature-selection";
 import { REGISTERED_WORLD_IDS, type LevelId } from "./levels/level-types";
@@ -209,7 +210,11 @@ async function bootstrap() {
   selection.ensureCards(initialWorldId);
   const savedWorld = savedGame ? normalizeWorldSave(savedGame.worlds[initialWorldId]) : null;
   const restoredWorld = savedWorld ? selection.restore(initialWorldId, savedWorld) : null;
-  let menuResources: Awaited<ReturnType<typeof preloadCreatureMenu>> | undefined;
+  const choicePreload = createChoicePreload();
+  let menuResources: {
+    worldId: LevelId;
+    resources: Awaited<ReturnType<typeof preloadCreatureMenu>>;
+  } | undefined;
   let menuLoading = false;
   let menuRetryAfter = 0;
   let slimePose: Texture | undefined;
@@ -218,17 +223,21 @@ async function bootstrap() {
   let transformingSlime = false;
 
   function preloadMenu(worldId: LevelId) {
-    if (selection.player(worldId) || menuLoading || menuResources || performance.now() < menuRetryAfter) return;
+    if (selection.player(worldId) || menuLoading || menuResources?.worldId === worldId || performance.now() < menuRetryAfter) return;
     menuLoading = true;
-    preloadCreatureMenu(selection.ensureCards(worldId)).then((resources) => {
-      menuResources = resources;
+    const cards = selection.ensureCards(worldId);
+    const menu = preloadCreatureMenu(cards).then((resources) => {
+      menuResources = { worldId, resources };
     }).catch((error: unknown) => {
       console.error("Creature menu preload failed; will retry", error);
       menuRetryAfter = performance.now() + CREATURE_MENU_RETRY_MS;
-    }).finally(() => { menuLoading = false; });
-    loadAnimatedCreature(SLIME_DIRECTORY, 1).then((resource) => {
+    });
+    const slime = loadAnimatedCreature(SLIME_DIRECTORY, 1).then((resource) => {
       if (resource && !slimePose) slimePose = renderPose(app.renderer, resource);
     }).catch(console.error);
+    Promise.all([menu, slime]).then(() => {
+      if (!selection.player(worldId)) choicePreload.preload(worldId, cards);
+    }).catch(console.error).finally(() => { menuLoading = false; });
   }
   preloadMenu(initialWorldId);
   const milestones = createMilestoneTracker(
@@ -4522,6 +4531,7 @@ async function bootstrap() {
   function preloadNextWorld() {
     const id = campaignManager.getNextWorldId();
     if (id === null) return;
+    preloadMenu(id);
     const { manifest } = WORLD_LEVELS[id].data;
     if (assetRegistry.isLoaded(manifest)) return;
     let load = worldManifestLoads.get(id);
@@ -5308,7 +5318,7 @@ async function bootstrap() {
     preloadMenu(worldId);
     if (choiceDelay === null) return;
     choiceDelay -= dt;
-    if (choiceDelay > 0 || !menuResources) return;
+    if (choiceDelay > 0 || menuResources?.worldId !== worldId) return;
     choiceDelay = null;
     choosing = true;
     // A loaded save opens the menu before the first world frame, which lifts the cover.
@@ -5318,8 +5328,9 @@ async function bootstrap() {
     if (gameplayStarted) poki.gameplayStop();
     milestones.reach(`menu:${worldId}`);
     saveProgress();
-    openCreatureMenu(app, menuResources, () => player.toGlobal({ x: 0, y: 0 }), (creature) => {
+    openCreatureMenu(app, menuResources.resources, () => player.toGlobal({ x: 0, y: 0 }), (creature) => {
       if (!selection.choose(worldId, creature)) throw new Error("Invalid creature choice");
+      choicePreload.release(creature);
       enemySystem.refreshVisuals();
       milestones.reach(`creature:${worldId}-${creature}`);
       saveProgress();

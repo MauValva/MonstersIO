@@ -10,6 +10,7 @@
     "test:rival-art": "node scripts/verify-rival-art.mjs",
     "test:creature-pack": "node scripts/verify-creature-pack.mjs",
     "test:level-zero": "node scripts/verify-level-zero.mjs",
+    "test:choice-preload": "node scripts/verify-choice-preload.mjs",
     "test:creature-choice": "node scripts/verify-creature-choice.mjs",
     "test:rival-cast": "node scripts/verify-rival-cast.mjs",
     "test:architecture": "node scripts/architecture-checks.mjs",
