@@ -1,5 +1,5 @@
 import type { Container, Graphics, Sprite } from "pixi.js";
-import { getRivalArtDirectory, PLAYER_BEE_EVOLUTIONS } from "../../assets";
+import { getRivalArtDirectory, PLAYER_CREATURE_EVOLUTIONS } from "../../assets";
 import { getRivalArtStages, type RivalStage } from "../../config/rival-stages";
 import { ANIMATED_RIVAL_WORLDS, RIVAL_STAGE_EVOLUTIONS, type Creature } from "../../config/world-creatures";
 import {
@@ -132,7 +132,7 @@ export function createRivalView(
     },
     getShadow(first: number, last: number) {
       if (!view || !request) return;
-      const progress = (RIVAL_STAGE_EVOLUTIONS[request.stage] - 1) / (PLAYER_BEE_EVOLUTIONS - 1);
+      const progress = (RIVAL_STAGE_EVOLUTIONS[request.stage] - 1) / (PLAYER_CREATURE_EVOLUTIONS - 1);
       return view.getShadow(first + (last - first) * progress);
     },
   };

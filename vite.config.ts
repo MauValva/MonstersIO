@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 import {
   GAME_ASSETS,
   GUARD_CRAB_ASSETS,
-  PLAYER_BEE_ASSETS,
+  PLAYER_CREATURE_ASSETS,
   RIVAL_ART_ASSETS,
   GRASS_WORLD_OBJECT_ASSETS,
   GRASS_WORLD_PLAYER_NEST_ASSET,
@@ -13,10 +13,10 @@ import {
 } from './src/assets';
 import { WATER_SCENERY_MANIFEST, WATER_WORLD_ASSET_MANIFEST } from './src/levels/water/water-assets';
 
-export const BUILD_ASSET_PATHS = [
+export const BUILD_ASSET_PATHS = [...new Set([
   ...Object.values(GAME_ASSETS),
   ...GUARD_CRAB_ASSETS,
-  ...PLAYER_BEE_ASSETS,
+  ...PLAYER_CREATURE_ASSETS,
   ...RIVAL_ART_ASSETS,
   GRASS_WORLD_PLAYER_NEST_ASSET,
   GRASS_WORLD_PORTAL_ASSET,
@@ -25,7 +25,7 @@ export const BUILD_ASSET_PATHS = [
   ...Object.values(GRASS_WORLD_OBJECT_ASSETS),
   ...WATER_WORLD_ASSET_MANIFEST.assets.map(({ path }) => path),
   ...WATER_SCENERY_MANIFEST.assets.map(({ path }) => path),
-];
+])];
 
 export default defineConfig({
   plugins: [{

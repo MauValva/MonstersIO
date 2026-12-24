@@ -12,9 +12,12 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
+const { createPlayerCreature } = await import("../src/systems/player/player-creature.ts");
+const { createPlayerCreaturePoses } = await import("../src/systems/player/player-creature-pose.ts");
+const { getPlayerCreature } = await import("../src/config/world-creatures.ts");
 const { createRivalView } = await import("../src/systems/enemies/rival-view.ts");
-const { PLAYER_BEE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
-const { default: viteConfig } = await import("../vite.config.ts");
+const { PLAYER_CREATURE_ASSETS, RIVAL_ART_ASSETS } = await import("../src/assets.ts");
+const { default: viteConfig, BUILD_ASSET_PATHS } = await import("../vite.config.ts");
 const { decodeCreatureData } = await import("../src/systems/creatures/creature-data.ts");
 const { createActorShadows } = await import("../src/world/actor-shadows.ts");
 // Exercise shadow ownership without a renderer or a browser.
@@ -115,7 +118,7 @@ assert.deepEqual(bee.requests.map(({ directory, evolution }) => [directory, evol
   [2, 5, 8].map((evolution) => ["./assets/creatures/abelha", evolution]));
 const requestedFiles = [...lion.requests, ...rhino.requests, ...axolotl.requests, ...bee.requests].flatMap(({ directory, evolution }) =>
   ["anim.json", "json", "webp"].map((ext) => `${directory}/evo${evolution}.${ext}`));
-assert.deepEqual([...RIVAL_ART_ASSETS].sort(), requestedFiles.filter((file) => !PLAYER_BEE_ASSETS.includes(file)).sort());
+assert.deepEqual([...RIVAL_ART_ASSETS].sort(), requestedFiles.filter((file) => !PLAYER_CREATURE_ASSETS.includes(file)).sort());
 for (const file of requestedFiles) {
   assert.ok(statSync(new URL(`../public/${file}`, import.meta.url)).size > 0, file);
 }
@@ -126,7 +129,10 @@ viteConfig.plugins.find(({ name }) => name === "game-assets-only").generateBundl
     published.add(fileName);
   },
 });
-for (const file of requestedFiles) assert.ok(published.has(file.slice(2)), file);
+for (const file of [...requestedFiles, ...PLAYER_CREATURE_ASSETS]) assert.ok(published.has(file.slice(2)), file);
+assert.equal(published.size, BUILD_ASSET_PATHS.length);
+assert.ok(published.has("assets/creatures/polvo/evo1-idle.webp"));
+assert.ok([...published].every((path) => !path.includes("WaterWorld_Evolution_")));
 const shadows = createActorShadows(world);
 const lionShadow = lion.view.getShadow(0, 9);
 const rhinoShadow = rhino.view.getShadow(0, 9);
@@ -185,3 +191,53 @@ assertLegacy(pendingCrossing);
 await complete(pendingCrossing.requests[2], false);
 assertLegacy(pendingCrossing);
 console.log("Rival art: grass and water casts, fallback, cache, stale responses, publication, crown and shadows passed");
+
+
+assert.equal(getPlayerCreature(grass), "abelha");
+assert.equal(getPlayerCreature(water), "polvo");
+assert.equal(getPlayerCreature(desert), undefined);
+
+const playerContainer = new Container();
+const playerRequests = [];
+const playerCache = new Map();
+let playerWorld = grass;
+const player = createPlayerCreature(playerContainer, () => playerWorld, () => 0, () => {}, {
+  load(directory, evolution) {
+    const key = `${directory}/evo${evolution}`;
+    if (!playerCache.has(key)) {
+      const pending = Promise.withResolvers();
+      playerCache.set(key, pending.promise);
+      playerRequests.push({ directory, evolution, resolve: pending.resolve });
+    }
+    return playerCache.get(key);
+  },
+  forget(directory, evolution) {
+    playerCache.delete(`${directory}/evo${evolution}`);
+  },
+});
+const poses = createPlayerCreaturePoses({
+  render() {},
+  extract: { pixels: () => ({ pixels: [0, 0, 0, 255], width: 1, height: 1 }) },
+}, player.getResources, () => {});
+
+player.refresh();
+poses.retain(getPlayerCreature(grass), 1);
+const waitingForBee = player.whenReady();
+assert.deepEqual(playerRequests.map(({ directory }) => directory.split("/").at(-1)), ["abelha", "abelha"]);
+player.preload(water);
+assert.equal(playerRequests.length, 3, "the portal only preloads water evolution 1");
+playerWorld = water;
+player.refresh();
+poses.retain(getPlayerCreature(water), 1);
+assert.deepEqual([...playerCache.keys()], ["./assets/creatures/polvo/evo1", "./assets/creatures/polvo/evo2"]);
+assert.equal(playerRequests.length, 4, "entering water reuses the preloaded evolution");
+await complete(playerRequests[0]);
+await waitingForBee;
+assert.equal(playerContainer.children.length, 0, "a late bee cannot mount at the same stage in water");
+assert.equal(poses.get("abelha", 1), undefined, "a late bee cannot restore its idle pose");
+await complete(playerRequests[2]);
+await player.whenReady();
+assert.equal(playerContainer.children.length, 1);
+assert.ok(player.getShadow(1));
+assert.ok(poses.get("polvo", 1));
+console.log("Player art: world selection, portal preload, stale view and pose, and publication passed");
