@@ -6405,7 +6405,7 @@ async function bootstrap() {
     levelProgressIndicator.update(
       progression.delivered, carriedProgress, dt,
       progressPlayerScreen.x, progressPlayerScreen.y,
-      playerEvolution.height * camera.scale.y / 2, orbitHeight,
+      playerSystem.playerEvolution.height * camera.scale.y / 2, orbitHeight,
       window.innerWidth, window.innerHeight,
     );
   });
