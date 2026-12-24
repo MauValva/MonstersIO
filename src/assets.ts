@@ -1,5 +1,5 @@
 import { getRivalArtStages } from "./config/rival-stages";
-import { RIVAL_STAGE_EVOLUTIONS, type Creature } from "./config/world-creatures";
+import { ANIMATED_RIVAL_WORLDS, RIVAL_STAGE_EVOLUTIONS, type Creature } from "./config/world-creatures";
 import { getRivalCast } from "./systems/creatures/rival-cast";
 
 // Shared by the loader and production build: originals stay in public/assets.
@@ -31,12 +31,14 @@ export function getRivalArtDirectory(creature: Creature) {
   return `./assets/creatures/${creature}`;
 }
 
-export const RIVAL_ART_ASSETS = getRivalCast("grass-world").flatMap((creature, index) =>
-  getRivalArtStages(index).flatMap((stage) => {
-    const stem = `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS[stage]}`;
-    return [`${stem}.anim.json`, `${stem}.json`, `${stem}.png`];
-  }),
-);
+export const RIVAL_ART_ASSETS = [...new Set(ANIMATED_RIVAL_WORLDS.flatMap((world) =>
+  getRivalCast(world).flatMap((creature, index) =>
+    getRivalArtStages(index).flatMap((stage) => {
+      const stem = `${getRivalArtDirectory(creature)}/evo${RIVAL_STAGE_EVOLUTIONS[stage]}`;
+      return [`${stem}.anim.json`, `${stem}.json`, `${stem}.png`];
+    }),
+  ),
+))].filter((path) => !PLAYER_BEE_ASSETS.includes(path));
 
 export const GUARD_CRAB_DIRECTORY = "./assets/creatures/caranguejo";
 export const GUARD_CRAB_ASSETS = [".png", ".json", ".anim.json"].map(
