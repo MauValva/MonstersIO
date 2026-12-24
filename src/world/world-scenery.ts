@@ -27,6 +27,12 @@ export const SHADOW_DROP = {
 /** Scenery images hold 1.5 pixels per world unit. */
 export const IMAGE_SCALE = 1.5;
 
+/**
+ * How much smaller the ground copy underneath is, in world units. It must stay
+ * under half a border piece, so the border hides the difference.
+ */
+const GROUND_BACKING_INSET = 100;
+
 const HIDEOUT_ANCHOR = { x: 0.5, y: 0.88 };
 const HIDEOUT_SIZE_MULTIPLIER = 1.15;
 
@@ -68,13 +74,19 @@ export function drawGround(layer: Container, textures: GroundTextures) {
     height: WORLD.bottom - WORLD.top,
   });
   outside.position.set(0, WORLD.top);
-  const ground = new TilingSprite({
-    texture: textures.ground,
-    width: MAP_COLUMNS * PIECE_SIZE,
-    height: MAP_ROWS * PIECE_SIZE,
-  });
-  ground.position.set(DRAWN_MAP.left, DRAWN_MAP.top);
-  layer.addChild(outside, ground);
+  // Antialiasing leaves pinholes where the two triangles of a sprite meet. The
+  // copy underneath has another diagonal, so they show ground, not `outside`.
+  const groundOf = (width: number) => {
+    const ground = new TilingSprite({
+      texture: textures.ground,
+      width,
+      height: MAP_ROWS * PIECE_SIZE,
+    });
+    ground.position.set(DRAWN_MAP.left, DRAWN_MAP.top);
+    return ground;
+  };
+  const width = MAP_COLUMNS * PIECE_SIZE;
+  layer.addChild(outside, groundOf(width - GROUND_BACKING_INSET), groundOf(width));
 
   const place = (texture: Texture, x: number, y: number, quarterTurns: number) => {
     const piece = new Sprite(texture);
