@@ -3,10 +3,14 @@ import { GUIDE_PRIORITY, type GuideTargetType } from "../systems/guidance/guide-
 
 type WorldGuidanceConfig = {
   guideTargets: readonly GuideTargetType[];
-  upgradeTutorial: boolean;
 };
 
+const NEST_ONLY: WorldGuidanceConfig = { guideTargets: ["NEST"] };
+
 export const WORLD_GUIDANCE_CONFIG: Readonly<Record<LevelId, WorldGuidanceConfig>> = {
-  "grass-world": { guideTargets: GUIDE_PRIORITY, upgradeTutorial: true },
-  "water-world": { guideTargets: ["NEST"], upgradeTutorial: false },
+  "grass-world": { guideTargets: GUIDE_PRIORITY },
+  "water-world": NEST_ONLY,
+  "desert-world": NEST_ONLY,
+  "ice-world": NEST_ONLY,
+  "lava-world": NEST_ONLY,
 };

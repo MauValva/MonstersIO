@@ -3,13 +3,17 @@ import {
   createDefaultOpportunityZones,
   createDefaultPacingConfig,
 } from "../level-design-defaults";
+import type { LevelId } from "../level-types";
 import type { WorldLevelDesignConfig } from "../world-level-design";
 
 const defaults = createDefaultLevelDesignValues();
 
-const WATER_INITIAL_EGG_POSITIONS = [
+const INITIAL_EGG_POSITIONS = [
   // MC — a small, safe ring around the central Nest, outside its interaction radius.
   { x: 2600, y: 500 },
+  { x: 2850, y: 620 },
+  { x: 3100, y: 700 },
+  { x: 3350, y: 620 },
   { x: 3600, y: 500 },
   // BL / BC — the strongest early collection route.
   { x: 700, y: 2500 },
@@ -34,7 +38,7 @@ const WATER_INITIAL_EGG_POSITIONS = [
   { x: 5000, y: -1900 },
 ] as const;
 
-const WATER_POST_FIRST_EVOLUTION_EGG_POSITIONS = [
+const POST_FIRST_EVOLUTION_EGG_POSITIONS = [
   { x: 650, y: 2100 },
   { x: 1250, y: 2550 },
   { x: 2300, y: 2100 },
@@ -47,20 +51,19 @@ const WATER_POST_FIRST_EVOLUTION_EGG_POSITIONS = [
   { x: 5200, y: -2200 },
 ] as const;
 
-const WATER_EGG_SPAWN_ZONES = [
-  { name: "WATER_MC_NEST", bounds: { left: 2300, right: 3900, top: -950, bottom: 1250 }, target: 3 },
-  { name: "WATER_BL_CORALS", bounds: { left: 300, right: 2050, top: 1400, bottom: 3700 }, target: 8 },
-  { name: "WATER_BC_PEARL_GARDEN", bounds: { left: 2150, right: 4050, top: 1400, bottom: 3700 }, target: 8 },
-  { name: "WATER_ML_ALGAE", bounds: { left: 300, right: 2050, top: -950, bottom: 1250 }, target: 5 },
-  { name: "WATER_BR_CAVES", bounds: { left: 4150, right: 5900, top: 1400, bottom: 3700 }, target: 5 },
-  { name: "WATER_MR_RIVAL", bounds: { left: 4150, right: 5900, top: -950, bottom: 1250 }, target: 5 },
-  { name: "WATER_TL_RUINS", bounds: { left: 300, right: 2050, top: -3800, bottom: -1050 }, target: 3 },
-  { name: "WATER_TC_ABYSS", bounds: { left: 2150, right: 4050, top: -3800, bottom: -1050 }, target: 3 },
-  { name: "WATER_TR_REEF", bounds: { left: 4150, right: 5900, top: -3800, bottom: -1050 }, target: 4 },
+const EGG_SPAWN_ZONES = [
+  { bounds: { left: 2300, right: 3900, top: -950, bottom: 1250 }, target: 3 },
+  { bounds: { left: 300, right: 2050, top: 1400, bottom: 3700 }, target: 8 },
+  { bounds: { left: 2150, right: 4050, top: 1400, bottom: 3700 }, target: 8 },
+  { bounds: { left: 300, right: 2050, top: -950, bottom: 1250 }, target: 5 },
+  { bounds: { left: 4150, right: 5900, top: 1400, bottom: 3700 }, target: 5 },
+  { bounds: { left: 4150, right: 5900, top: -950, bottom: 1250 }, target: 5 },
+  { bounds: { left: 300, right: 2050, top: -3800, bottom: -1050 }, target: 3 },
+  { bounds: { left: 2150, right: 4050, top: -3800, bottom: -1050 }, target: 3 },
+  { bounds: { left: 4150, right: 5900, top: -3800, bottom: -1050 }, target: 4 },
 ] as const;
 
-export const WATER_LEVEL_DESIGN: WorldLevelDesignConfig = {
-  worldId: "water-world",
+const SHARED_LEVEL_LAYOUT = {
   hideouts: [
     // ML — dense but separated algae cover.
     { x: 520, y: -980 },
@@ -79,15 +82,14 @@ export const WATER_LEVEL_DESIGN: WorldLevelDesignConfig = {
     initialPosition: { x: 3100, y: 320 },
   },
   rivals: {
-    // MR: Octopus rival. TR: Shark rival. These are initial positions only;
+    // MR: first rival. TR: second rival. These are initial positions only;
     // the existing rival AI remains free to move through the whole map.
     bases: [{ x: 5000, y: 450 }, { x: 5000, y: -2700 }],
     enemies: [{ x: 4700, y: 450 }, { x: 4700, y: -2700 }],
   },
   eggs: {
-    initialPositions: WATER_INITIAL_EGG_POSITIONS,
-    postFirstEvolutionPositions: WATER_POST_FIRST_EVOLUTION_EGG_POSITIONS,
-    spawnZones: WATER_EGG_SPAWN_ZONES,
+    initialPositions: INITIAL_EGG_POSITIONS,
+    postFirstEvolutionPositions: POST_FIRST_EVOLUTION_EGG_POSITIONS,
   },
   powerUps: {
     enabledTypes: ["Speed", "Range", "Magnet", "Orbit"],
@@ -131,4 +133,26 @@ export const WATER_LEVEL_DESIGN: WorldLevelDesignConfig = {
     position: { x: 3100, y: 0 },
     interactionRadius: 170,
   },
-};
+} as const;
+
+type ZoneNames<Zones extends readonly unknown[]> = { [Index in keyof Zones]: string };
+
+export function createWaterLayoutDesign(
+  worldId: LevelId,
+  zoneNames: ZoneNames<typeof EGG_SPAWN_ZONES>,
+) {
+  return {
+    ...SHARED_LEVEL_LAYOUT,
+    worldId,
+    eggs: {
+      ...SHARED_LEVEL_LAYOUT.eggs,
+      spawnZones: EGG_SPAWN_ZONES.map((zone, index) => ({ ...zone, name: zoneNames[index] })),
+    },
+  } satisfies WorldLevelDesignConfig;
+}
+
+export const WATER_LEVEL_DESIGN = createWaterLayoutDesign("water-world", [
+  "WATER_MC_NEST", "WATER_BL_CORALS", "WATER_BC_PEARL_GARDEN",
+  "WATER_ML_ALGAE", "WATER_BR_CAVES", "WATER_MR_RIVAL",
+  "WATER_TL_RUINS", "WATER_TC_ABYSS", "WATER_TR_REEF",
+]);

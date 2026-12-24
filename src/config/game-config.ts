@@ -4,7 +4,6 @@ export const WORLD = { width: 6200, height: 8400, top: -4200, bottom: 4200 };
 export const CAMERA_ZOOM = 0.64;
 // Wait at most this long for the animated creature before opening with the static fallback.
 export const PLAYER_CREATURE_LOAD_TIMEOUT_MS = 5000;
-export const RIVALS_START_ACTIVE = false;
 export const BASE_PLAYER_SPEED = 280;
 export const OPENING_CHASE = {
   // Slower than the player, so running away always works.
@@ -204,6 +203,7 @@ export const INITIAL_EGG_POSITIONS: Point[] = [
   { x: 3060, y: 2960 },
   { x: 3250, y: 3050 },
   { x: 3300, y: 3260 },
+  { x: 3240, y: 3450 },
   { x: 3500, y: 2600 },
   { x: 3000, y: 2350 },
   { x: 2150, y: -700 },

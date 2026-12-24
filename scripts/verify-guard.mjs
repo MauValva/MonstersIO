@@ -25,6 +25,9 @@ const { GRASS_LEVEL_DESIGN } = await import(
 const { WATER_LEVEL_DESIGN } = await import(
   "../src/levels/water/water-level-design.ts"
 );
+const { DESERT_LEVEL_DESIGN } = await import("../src/levels/desert/desert-level-design.ts");
+const { ICE_LEVEL_DESIGN } = await import("../src/levels/ice/ice-level-design.ts");
+const { LAVA_LEVEL_DESIGN } = await import("../src/levels/lava/lava-level-design.ts");
 const { createEggSystem } = await import("../src/systems/eggs/egg-system.ts");
 const { createGuardSystem } = await import("../src/systems/enemies/guard-system.ts");
 const { drawGuardCrab } = await import("../src/systems/enemies/guard-art.ts");
@@ -36,12 +39,15 @@ const { createEnemySystem } = await import("../src/systems/enemies/enemy-system.
 const { default: viteConfig } = await import("../vite.config.ts");
 hooks.deregister();
 
-const designFor = (worldId) =>
-  worldId === "water-world" ? WATER_LEVEL_DESIGN : GRASS_LEVEL_DESIGN;
-const hideoutsFor = (worldId) =>
-  worldId === "water-world"
-    ? (WATER_LEVEL_DESIGN.hideouts ?? [])
-    : PLANT_POSITIONS;
+const designs = {
+  "grass-world": GRASS_LEVEL_DESIGN,
+  "water-world": WATER_LEVEL_DESIGN,
+  "desert-world": DESERT_LEVEL_DESIGN,
+  "ice-world": ICE_LEVEL_DESIGN,
+  "lava-world": LAVA_LEVEL_DESIGN,
+};
+const designFor = (worldId) => designs[worldId];
+const hideoutsFor = (worldId) => designFor(worldId).hideouts ?? PLANT_POSITIONS;
 const minePositions = () => [GOLD_MINE_CONFIG.center, ...GOLD_MINE_CONFIG.spawnLocations];
 const probeLabel = (content, size, color) =>
   new Text({ text: content, style: { fontSize: size ?? 18, fill: color ?? 0xffffff } });
@@ -240,13 +246,16 @@ function assertPostValid(fixture, guard, otherPosts) {
   }
   grass.setEvolution(3);
   assert.equal(grass.guards.length, 0, "guard removed below evolution 4");
+}
 
-  const water = createFixture({ world: "water-world", evolution: 3 });
-  water.advance(0.016);
-  assert.equal(water.guards.length, 0, "no guard in water at evolution 3");
+const sharedLayoutWorlds = ["water-world", "desert-world", "ice-world", "lava-world"];
+for (const world of sharedLayoutWorlds) {
+  const fixture = createFixture({ world, evolution: 3 });
+  fixture.advance(0.016);
+  assert.equal(fixture.guards.length, 0, `no guard in ${world} at evolution 3`);
   for (const [evolution, expected] of [[4, 1], [6, 1], [10, 1]]) {
-    water.setEvolution(evolution);
-    assert.equal(water.guards.length, expected, `water evolution ${evolution}`);
+    fixture.setEvolution(evolution);
+    assert.equal(fixture.guards.length, expected, `${world} evolution ${evolution}`);
   }
 }
 
@@ -254,8 +263,7 @@ function assertPostValid(fixture, guard, otherPosts) {
 for (const [world, evolution, expected] of [
   ["grass-world", 4, 1],
   ["grass-world", 6, 2],
-  ["water-world", 4, 1],
-  ["water-world", 6, 1],
+  ...sharedLayoutWorlds.flatMap((world) => [[world, 4, 1], [world, 6, 1]]),
 ]) {
   const fixture = createFixture({ world, evolution });
   fixture.advance(0.016);
@@ -271,7 +279,7 @@ for (const [world, evolution, expected] of [
 }
 
 // 2b. Repeated placement never fails or exceeds two guards.
-for (const world of ["grass-world", "water-world"]) {
+for (const world of Object.keys(designs)) {
   const fixture = createFixture({ world, evolution: 4 });
   for (const evolution of [4, 6]) {
     fixture.setEvolution(evolution);
@@ -629,7 +637,7 @@ for (const world of ["grass-world", "water-world"]) {
 }
 
 // 11. Clearing, resetting, and changing world/evolution.
-{
+for (const world of sharedLayoutWorlds) {
   const fixture = createFixture({ world: "grass-world", evolution: 6 });
   fixture.advance(0.016);
   assert.equal(fixture.guards.length, 2);
@@ -651,18 +659,18 @@ for (const world of ["grass-world", "water-world"]) {
   assert.equal(fixture.guards.length, 2, "guards respawn after clear");
   assert.equal(guardEggsInLayer(fixture).length, 12, "fresh post eggs after clear");
 
-  fixture.setWorld("water-world");
+  fixture.setWorld(world);
   fixture.setEvolution(6);
   fixture.guardSystem.resetForScene();
   assert.equal(fixture.guards.length, 0, "resetForScene clears immediately");
   fixture.advance(0.016);
-  assert.equal(fixture.guards.length, 1, "water evolution 6 has one guard");
+  assert.equal(fixture.guards.length, 1, `${world} evolution 6 has one guard`);
   assertPostValid(fixture, fixture.guards[0], []);
   fixture.setEvolution(3);
-  assert.equal(fixture.guards.length, 0, "below evolution 4 no guard in water");
+  assert.equal(fixture.guards.length, 0, `below evolution 4 no guard in ${world}`);
   assert.equal(guardEggsInLayer(fixture).length, 0);
   fixture.setEvolution(4);
-  assert.equal(fixture.guards.length, 1, "water evolution 4 has one guard");
+  assert.equal(fixture.guards.length, 1, `${world} evolution 4 has one guard`);
 }
 
 // 12. Provisional crab art draws for every state and turns with the guard.
@@ -717,7 +725,7 @@ const frame = {
 const near = (value, expected, message) => assert.ok(Math.abs(value - expected) < 1e-9, message);
 
 // 14. One lazy request per system; removed views never attach late, even after a world reset.
-{
+for (const world of sharedLayoutWorlds) {
   let resolve;
   let requests = 0;
   const createView = createGuardViewFactory(() => {
@@ -733,7 +741,7 @@ const near = (value, expected, message) => assert.ok(Math.abs(value - expected) 
   const fallback = gone.view.container.children[0];
   assert.equal(fallback.visible, true);
   assert.ok(fallback.context.instructions.length > 0);
-  fixture.setWorld("water-world");
+  fixture.setWorld(world);
   fixture.guardSystem.resetForScene();
   fixture.advance(0.016);
   const [current] = fixture.guards;

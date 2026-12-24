@@ -1,0 +1,89 @@
+import type { SceneAssetRegistry } from "../assets/scene-asset-registry";
+import type { SceneContext } from "../game/scene-context";
+import type { FixedShadowStyle } from "../world/world-scenery";
+import { getStageVisualScale } from "../config/game-config";
+import type { WorldData } from "./level-types";
+import { createLayeredScenery, createSceneryLevel } from "./scenery-level";
+import { WATER_NEST_SIZE, WATER_PORTAL_SIZE, WATER_WORLD } from "./water/water-level";
+import { createWaterLayoutDesign } from "./water/water-level-design";
+import type { SceneAssetManifest } from "../assets/scene-asset-types";
+import type { LevelId } from "./level-types";
+
+export function createLayeredManifests(
+  sceneId: LevelId, prefix: string, scenery: Record<string, string>, objects: Record<string, string>,
+) {
+  const sceneryId = (name: string) => prefix + "Scenery:" + name;
+  const objectId = (name: string) => prefix + "Object:" + name;
+  const world: SceneAssetManifest = {
+    sceneId,
+    assets: [
+      { id: prefix + "WorldPlayerNest", path: scenery.ninho, scope: "SCENE" },
+      { id: prefix + "WorldPortal", path: scenery.portal, scope: "SCENE" },
+      { id: prefix + "WorldEnemyNest01", path: objects["ninho-inimigo-1"], scope: "SCENE" },
+      { id: prefix + "WorldEnemyNest02", path: objects["ninho-inimigo-2"], scope: "SCENE" },
+    ],
+  };
+  const layers: SceneAssetManifest = {
+    sceneId,
+    assets: [
+      ...Object.entries(scenery).filter(([name]) => !name.startsWith("ninho") && !name.startsWith("portal"))
+        .map(([name, path]) => ({ id: sceneryId(name), path, scope: "SCENE" as const })),
+      ...Object.entries(objects).filter(([name]) => !name.startsWith("ninho-inimigo"))
+        .map(([name, path]) => ({ id: objectId(name), path, scope: "SCENE" as const })),
+    ],
+  };
+  return { world, layers, sceneryId, objectId };
+}
+
+type LayeredWorldOptions = {
+  design: ReturnType<typeof createWaterLayoutDesign>;
+  manifests: ReturnType<typeof createLayeredManifests>;
+  shadowColor: number;
+  fallbackColor: number;
+  /** Width / height of the hideout image and of its cover. */
+  hideout: { proportion: number; coverProportion: number };
+  /** The last world never previews the next portal nor unlocks the sign. */
+  last: boolean;
+};
+
+export function createLayeredWorld(
+  { design, manifests, shadowColor, fallbackColor, hideout, last }: LayeredWorldOptions,
+) {
+  const { world: manifest, layers, sceneryId, objectId } = manifests;
+  const { worldId } = design;
+  const prefix = worldId.split("-")[0] + "World";
+  const shadow: FixedShadowStyle = { color: shadowColor, alpha: 0.5 };
+  const data: WorldData = {
+    manifest,
+    rivalVisuals: {
+      enemyNestFrames: [prefix + "EnemyNest01", prefix + "EnemyNest02"],
+      nestSize: 265,
+      hideCloud: true,
+    },
+    nest: {
+      texture: prefix + "PlayerNest",
+      size: WATER_NEST_SIZE,
+    },
+    portal: { texture: prefix + "Portal", size: WATER_PORTAL_SIZE, ...(!last && { nestPreviewWidth: WATER_WORLD.portal.nestPreviewWidth }) },
+    actorShadow: shadow,
+    tutorial: { worldId, enabled: false, objectives: [] },
+    sign: last ? null : { evolutionCount: 10, refreshOnEntry: true },
+    openingChase: false,
+    upgradeTutorial: false,
+    eggVisualScale: getStageVisualScale,
+    lateEggSpawn: { fromStageIndex: 6, extraEggs: 16, extraPerZone: 2, unchangedZone: design.eggs.spawnZones[0].name },
+    firstFugitiveFromRegions: true,
+    showMineMarkers: false,
+    unlockMineOnEvolution: true,
+    legacyNestIndicator: true,
+  };
+  function createLevel(context: SceneContext, assets: SceneAssetRegistry) {
+    const scenery = createLayeredScenery(assets, {
+      manifest: layers, sceneryId, objectId, hasSign: !last,
+      hideouts: { positions: design.hideouts, ...hideout },
+      shadow, fallbackColor,
+    });
+    return createSceneryLevel(context, { id: worldId, design, assetManifest: manifest }, scenery);
+  }
+  return { data, createLevel };
+}

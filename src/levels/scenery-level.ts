@@ -64,6 +64,7 @@ export function createSceneryLevel<Id extends LevelId, Scenery extends LevelScen
 }
 
 type LayeredSceneryConfig = {
+  hasSign?: boolean;
   manifest: SceneAssetManifest;
   sceneryId(name: string): string;
   objectId(name: string): string;
@@ -96,8 +97,10 @@ export function createLayeredScenery(assets: SceneAssetRegistry, config: Layered
   let objectArt: WorldObjectArt | null = null;
   function drawScenery() {
     objectArt = {
-      signBase: object("placa-base"),
-      signLock: object("placa-cadeado"),
+      ...(config.hasSign !== false && {
+        signBase: object("placa-base"),
+        signLock: object("placa-cadeado"),
+      }),
       mineBase: object("mina-base"),
       mineGold: object("mina-ouro"),
       mineWarning: object("mina-aviso"),

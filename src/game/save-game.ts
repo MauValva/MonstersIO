@@ -1,6 +1,9 @@
 import { BASE_PLAYER_SPEED } from "../config/game-config";
-import type { LevelId } from "../levels/level-types";
+import { REGISTERED_WORLD_IDS, type LevelId } from "../levels/level-types";
 import type { ProgressionState } from "../systems/progression/progression-system";
+import { WORLD_CREATURES } from "../config/world-creatures";
+import type { CreatureCards } from "./creature-choice";
+import type { CreatureSelections } from "./creature-selection";
 
 const SAVE_KEY = "monster-io-pixi.save.v1";
 
@@ -21,13 +24,14 @@ export type GameSaveState = {
   version: 1;
   activeWorld: LevelId;
   completedWorlds: LevelId[];
+  selections?: CreatureSelections;
   worlds: Partial<Record<LevelId, WorldSaveState>>;
   /** Missing in saves made before the milestones existed. */
   milestones?: string[];
 };
 
 function isLevelId(value: unknown): value is LevelId {
-  return value === "grass-world" || value === "water-world";
+  return REGISTERED_WORLD_IDS.some((id) => id === value);
 }
 
 function finite(value: unknown, fallback = 0) {
@@ -47,6 +51,7 @@ export function loadGameSave(): GameSaveState | null {
       version: 1,
       activeWorld: parsed.activeWorld,
       completedWorlds,
+      selections: normalizeSelections(parsed.selections),
       worlds: parsed.worlds ?? {},
       milestones: Array.isArray(parsed.milestones)
         ? parsed.milestones.filter((id) => typeof id === "string")
@@ -63,6 +68,23 @@ export function saveGameState(save: GameSaveState) {
   } catch {
     // Storage can be unavailable in private browsing or when full.
   }
+}
+
+function validCards(value: unknown): value is CreatureCards {
+  return Array.isArray(value) && value.length === 3 && new Set(value).size === 3 &&
+    value.every((card) => Object.values(WORLD_CREATURES).some((locals) =>
+      locals.some((creature) => creature === card)));
+}
+
+function normalizeSelections(value?: CreatureSelections): CreatureSelections {
+  const selections: CreatureSelections = {};
+  for (const world of REGISTERED_WORLD_IDS) {
+    const entry = value?.[world];
+    if (!entry || !validCards(entry.cards)) continue;
+    const { cards, chosen } = entry;
+    selections[world] = { cards, ...(chosen && cards.includes(chosen) && { chosen }) };
+  }
+  return selections;
 }
 
 export function normalizeWorldSave(value: unknown): WorldSaveState | null {

@@ -22,7 +22,7 @@ const { WORLD_GUIDANCE_CONFIG } = loadTypeScriptModule("src/config/world-guidanc
   "../systems/guidance/guide-target": guide,
 });
 const gameConfig = loadTypeScriptModule("src/config/game-config.ts");
-const { WORLD_EVOLUTION_CONFIGS } = loadTypeScriptModule("src/config/world-evolution-config.ts", {
+const { CREATURE_CHOICE_EGGS, WORLD_EVOLUTION_CONFIGS } = loadTypeScriptModule("src/config/world-evolution-config.ts", {
   "./game-config": gameConfig,
 });
 const levelProgress = loadTypeScriptModule("src/systems/progression/level-progress.ts");
@@ -35,13 +35,19 @@ const { createLevelProgressAnimation, createLevelProgressPlacement } =
 const grass = WORLD_EVOLUTION_CONFIGS["grass-world"];
 const water = WORLD_EVOLUTION_CONFIGS["water-world"];
 
-assert.deepEqual(getLevelProgress(grass, 2, 0), { gained: 0, fraction: 0 });
-assert.deepEqual(getLevelProgress(grass, 2, 1), { gained: 0, fraction: 0.5 });
-assert.deepEqual(getLevelProgress(grass, 2, 2), { gained: 1, fraction: 0 });
-assert.deepEqual(getLevelProgress(grass, 2, 21), { gained: 2, fraction: 0.5 });
-assert.deepEqual(getLevelProgress(grass, 2, -1), { gained: 0, fraction: 0 });
-assert.equal(shouldGuideNest(grass, 2, 2), true);
-assert.equal(shouldGuideNest(grass, 2, 1), false);
+assert.deepEqual(getLevelProgress(grass, 1, 0), { gained: 0, fraction: 0 });
+assert.deepEqual(getLevelProgress(grass, 1, 2), { gained: 0, fraction: 0.5 });
+assert.deepEqual(getLevelProgress(grass, 1, 4), { gained: 1, fraction: 0 });
+assert.deepEqual(getLevelProgress(grass, 1, 13), { gained: 2, fraction: 0.5 });
+assert.deepEqual(getLevelProgress(grass, 1, -1), { gained: 0, fraction: 0 });
+assert.equal(shouldGuideNest(grass, 1, 4), true);
+assert.equal(shouldGuideNest(grass, 1, 3), false);
+
+for (const rules of Object.values(WORLD_EVOLUTION_CONFIGS)) {
+  assert.equal(getNextProgressThreshold(rules, 0), CREATURE_CHOICE_EGGS, "the slime's bar fills at the choice");
+  assert.equal(shouldGuideNest(rules, 0, CREATURE_CHOICE_EGGS - 1), false);
+  assert.equal(shouldGuideNest(rules, 0, CREATURE_CHOICE_EGGS), true);
+}
 
 for (const [rules, evolutionTen] of [[grass, 188], [water, 194]]) {
   assert.equal(getNextProgressThreshold(rules, evolutionTen - 1), evolutionTen);
@@ -64,8 +70,9 @@ const priority = ["BUSH", "ENEMY", "NEST", "UPGRADE", "FUGITIVE", "GOLD_MINE", "
 const candidates = Object.fromEntries(priority.map((type, x) => [type, { x, y: 0 }]));
 const grassGuide = WORLD_GUIDANCE_CONFIG["grass-world"];
 const waterGuide = WORLD_GUIDANCE_CONFIG["water-world"];
-assert.equal(grassGuide.upgradeTutorial, true);
-assert.equal(waterGuide.upgradeTutorial, false);
+for (const world of Object.keys(WORLD_EVOLUTION_CONFIGS)) {
+  if (world !== "grass-world") assert.deepEqual(WORLD_GUIDANCE_CONFIG[world].guideTargets, ["NEST"]);
+}
 assert.equal(guide.chooseGuideTarget(candidates, waterGuide.guideTargets)?.type, "NEST");
 assert.equal(guide.chooseGuideTarget({ ...candidates, NEST: null }, waterGuide.guideTargets), null);
 for (const type of priority) {
@@ -76,31 +83,32 @@ for (const type of priority) {
 }
 assert.equal(guide.chooseGuideTarget(candidates, grassGuide.guideTargets), null);
 
-for (const [rules, multiCarry] of [[grass, 21], [water, 19]]) {
+const multiCarry = 13;
+for (const rules of [grass, water]) {
   const indicator = createLevelProgressAnimation(rules);
-  assert.deepEqual(indicator.update(2, 1, 0), { visible: true, fill: 0.5, shine: 0, bonus: 0 });
-  const filling = indicator.update(2, 2, 0.06);
+  assert.deepEqual(indicator.update(1, 2, 0), { visible: true, fill: 0.5, shine: 0, bonus: 0 });
+  const filling = indicator.update(1, 4, 0.06);
   assert.ok(filling.fill > 0.5 && filling.fill < 1);
   assert.equal(filling.bonus, 0);
-  const first = indicator.update(2, 2, 0.08);
+  const first = indicator.update(1, 4, 0.08);
   assert.equal(first.fill, 1);
   assert.equal(first.bonus, 1);
   assert.ok(first.shine > 0);
-  assert.equal(indicator.update(2, 2, 0.3).fill, 0);
+  assert.equal(indicator.update(1, 4, 0.3).fill, 0);
 
-  indicator.update(2, 0, 0);
-  assert.equal(indicator.update(2, multiCarry, 0.14).bonus, 1);
-  const secondFill = indicator.update(2, multiCarry, 0.3);
+  indicator.update(1, 0, 0);
+  assert.equal(indicator.update(1, multiCarry, 0.14).bonus, 1);
+  const secondFill = indicator.update(1, multiCarry, 0.3);
   assert.ok(secondFill.fill > 0 && secondFill.fill < 1);
   assert.equal(secondFill.bonus, 0);
-  const second = indicator.update(2, multiCarry, 0.12);
+  const second = indicator.update(1, multiCarry, 0.12);
   assert.equal(second.bonus, 2);
   assert.ok(second.shine > 0);
-  assert.equal(indicator.update(2, multiCarry, 0.4).fill, 0.5);
+  assert.equal(indicator.update(1, multiCarry, 0.4).fill, 0.5);
 
-  indicator.update(2, 0, 0);
-  assert.equal(indicator.update(2, multiCarry, 0.56).bonus, 2);
-  assert.deepEqual(indicator.update(2, 1, 0.01), { visible: true, fill: 0.5, shine: 0, bonus: 0 });
+  indicator.update(1, 0, 0);
+  assert.equal(indicator.update(1, multiCarry, 0.56).bonus, 2);
+  assert.deepEqual(indicator.update(1, 2, 0.01), { visible: true, fill: 0.5, shine: 0, bonus: 0 });
   assert.deepEqual(indicator.update(3, 0, 0), { visible: false, fill: 0, shine: 0, bonus: 0 });
 }
 

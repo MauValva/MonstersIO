@@ -11,7 +11,7 @@ const captures = process.argv[3];
 if (captures) mkdirSync(captures, { recursive: true });
 const chromePath = process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const cases = [
-  { stageIndex: 1, target: 2, delivered: 15, carried: 1 },
+  { stageIndex: 1, target: 2, delivered: 17, carried: 1 },
   { stageIndex: 1, target: 3, delivered: 15, carried: 15, delay: true },
   // The nest already shows the next pose when the delivery jumps past it.
   { stageIndex: 5, target: 9, delivered: 69, carried: 119, previewed: 7 },

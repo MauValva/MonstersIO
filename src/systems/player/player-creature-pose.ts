@@ -27,7 +27,7 @@ function getArtFrame(renderer: Renderer, target: RenderTexture, resolution: numb
   );
 }
 
-function renderPose(renderer: Renderer, resource: CreatureResource): Texture {
+export function renderPose(renderer: Renderer, resource: CreatureResource): Texture {
   const view = new CreatureView(resource);
   let target: RenderTexture | undefined;
   try {

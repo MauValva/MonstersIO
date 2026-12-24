@@ -15,11 +15,14 @@ export type WorldEvolutionConfig = {
   portalEggRequirement: number | null;
 };
 
-const grassStages = Object.freeze(STAGES.slice(0, 10));
+const choiceThresholds = [5, 10, 18] as const;
+export const CREATURE_CHOICE_EGGS = choiceThresholds[0];
+const grassStages = Object.freeze(STAGES.slice(0, 10).map((stage, index) => ({
+  ...stage,
+  threshold: choiceThresholds[index] ?? stage.threshold,
+})));
 const WATER_WORLD_THRESHOLDS = [
-  0,
-  4,
-  14,
+  ...choiceThresholds,
   28,
   46,
   68,
@@ -35,6 +38,13 @@ const waterStages = Object.freeze(
   })),
 );
 
+const namedStages = (world: string) => Object.freeze(waterStages.map((stage, index) => ({
+  ...stage,
+  name: `${world} World ${index + 1}`,
+})));
+// These worlds reach evolution 10 at 194 eggs and complete at 230.
+const SHARED_PORTAL_EGGS = 230;
+
 export const WORLD_EVOLUTION_CONFIGS: Readonly<
   Record<LevelId, WorldEvolutionConfig>
 > = {
@@ -47,9 +57,22 @@ export const WORLD_EVOLUTION_CONFIGS: Readonly<
   "water-world": {
     worldId: "water-world",
     stages: waterStages,
-    // Water World completes at 230 local delivered eggs. Evolution 10 is
-    // reached earlier at 194 and remains the final local form.
-    portalEggRequirement: 230,
+    portalEggRequirement: SHARED_PORTAL_EGGS,
+  },
+  "desert-world": {
+    worldId: "desert-world",
+    stages: namedStages("Desert"),
+    portalEggRequirement: SHARED_PORTAL_EGGS,
+  },
+  "ice-world": {
+    worldId: "ice-world",
+    stages: namedStages("Ice"),
+    portalEggRequirement: SHARED_PORTAL_EGGS,
+  },
+  "lava-world": {
+    worldId: "lava-world",
+    stages: namedStages("Lava"),
+    portalEggRequirement: SHARED_PORTAL_EGGS,
   },
 };
 

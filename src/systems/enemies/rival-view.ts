@@ -1,15 +1,11 @@
 import type { Container, Graphics, Sprite } from "pixi.js";
 import { getRivalArtDirectory, PLAYER_CREATURE_EVOLUTIONS } from "../../assets";
 import { getRivalArtStages, type RivalStage } from "../../config/rival-stages";
-import { ANIMATED_RIVAL_WORLDS, RIVAL_STAGE_EVOLUTIONS, type Creature } from "../../config/world-creatures";
+import { type CampaignWorld, RIVAL_STAGE_EVOLUTIONS, type Creature } from "../../config/world-creatures";
 import {
   createAnimatedCreature, forgetAnimatedCreatureResource, loadAnimatedCreature,
 } from "../creatures/animated-creature";
-import { getRivalCast } from "../creatures/rival-cast";
 
-const animatedCasts = new Map<string, readonly Creature[]>(
-  ANIMATED_RIVAL_WORLDS.map((world) => [world, getRivalCast(world)]),
-);
 const KING_ART_SCALE = 1.1;
 // Anchor the upright crown just above the lion's head, in units of its nominal size.
 const KING_HEAD_OFFSET = 0.28;
@@ -26,6 +22,7 @@ type ResourceCache = {
 export function createRivalView(
   { container, art, cloud, crown }: RivalArt,
   index: number,
+  getRivals: (world: CampaignWorld) => readonly Creature[],
   resources: ResourceCache = { load: loadAnimatedCreature, forget: forgetAnimatedCreatureResource },
 ) {
   const artStages = getRivalArtStages(index);
@@ -90,10 +87,9 @@ export function createRivalView(
     motion.turn = 0;
   }
 
-  function refresh(world: string | undefined, currentStage: RivalStage) {
-    if (request?.world === world && request?.stage === currentStage) return;
+  function refresh(world: CampaignWorld | undefined, currentStage: RivalStage) {
     const stageIndex = artStages.indexOf(currentStage);
-    const creature = world === undefined ? undefined : animatedCasts.get(world)?.[index];
+    const creature = world === undefined ? undefined : getRivals(world)[index];
     if (world === undefined || !creature || stageIndex < 0) {
       if (request) {
         reset();
@@ -101,11 +97,12 @@ export function createRivalView(
       }
       return;
     }
+    const directory = getRivalArtDirectory(creature);
+    if (request?.world === world && request.stage === currentStage && request.directory === directory) return;
     if (request && request.world !== world) reset();
     clearView();
     syncScale(currentStage);
 
-    const directory = getRivalArtDirectory(creature);
     const evolution = RIVAL_STAGE_EVOLUTIONS[currentStage];
     const nextStage = artStages[stageIndex + 1];
     const next = nextStage ? RIVAL_STAGE_EVOLUTIONS[nextStage] : undefined;

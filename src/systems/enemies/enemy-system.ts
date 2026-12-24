@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { OPENING_CHASE, PLAYABLE_BOUNDS, FOLLOW_DISTANCE } from "../../config/game-config";
 import { canRivalBecomeKing, RIVAL_SETTINGS, RIVAL_STAGES, type RivalStage } from "../../config/rival-stages";
+import type { CampaignWorld, Creature } from "../../config/world-creatures";
 import type { Point } from "../../game/types";
 import type { WorldRivalLayout } from "../../levels/world-level-design";
 import { getRivalStage } from "./rival-stages";
@@ -64,7 +65,8 @@ export type EnemySystemDependencies = {
   getTime: () => number;
   getCarriedEggScale: () => number;
   getPlayerEvolution: () => number;
-  getRivalWorld: () => string | undefined;
+  getRivalWorld: () => CampaignWorld | undefined;
+  getRivals: (world: CampaignWorld) => readonly Creature[];
   onRivalGrowth: (position: Point) => void;
   getWorldInterest?: (enemyPosition: Point) => {
     position: Point;
@@ -84,7 +86,6 @@ export type EnemySystemDependencies = {
 export type EnemyVisualSet = {
   enemyFrames: Texture[];
   enemyNestFrames: Texture[];
-  preserveAspectRatio?: boolean;
   nestSize?: number;
   hideCloud?: boolean;
   cloudTextures?: readonly (Texture | null)[];
@@ -112,12 +113,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     nestArt.scale.set(scale);
   }
 
-  function setEnemyArtSize(art: Sprite, preserveAspectRatio: boolean) {
-    if (!preserveAspectRatio) {
-      art.width = 112 * ENEMY_ART_SIZE_MULTIPLIER;
-      art.height = 112 * ENEMY_ART_SIZE_MULTIPLIER;
-      return;
-    }
+  function setEnemyArtSize(art: Sprite) {
     const maxSize = 112 * ENEMY_ART_SIZE_MULTIPLIER;
     const scale = Math.min(maxSize / Math.max(1, art.texture.width), maxSize / Math.max(1, art.texture.height));
     art.scale.set(scale);
@@ -135,7 +131,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     return { node: enemyBase, sprite: nestArt };
   }
 
-  function createEnemy(position: Point, index: number, homeBase: Container, artTexture: Texture, preserveAspectRatio: boolean, hideCloud: boolean, cloudTexture: Texture): Enemy {
+  function createEnemy(position: Point, index: number, homeBase: Container, artTexture: Texture, hideCloud: boolean, cloudTexture: Texture): Enemy {
     const container = new Container();
     container.position.set(position.x, position.y);
     const color = index === 0 ? 0xff6f78 : 0x9c7dff;
@@ -159,7 +155,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     const art = new Sprite(artTexture);
     art.anchor.set(0.5);
     art.position.set(0, cloud.visible ? ENEMY_WITH_CLOUD_Y : ENEMY_WITHOUT_CLOUD_Y);
-    setEnemyArtSize(art, preserveAspectRatio);
+    setEnemyArtSize(art);
     body.visible = false;
     eyes.visible = false;
     const growthGlow = new Graphics()
@@ -176,7 +172,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     container.visible = false;
     return {
       container, body, eyes, art, crown, cloud, eggs: [], target: null, interestTarget: null,
-      view: createRivalView({ container, art, cloud, crown }, index),
+      view: createRivalView({ container, art, cloud, crown }, index, deps.getRivals),
       stage: getRivalStage("hatchling", deps.getPlayerEvolution(), 0),
       growthGlow, growthElapsed: null, homeBase, dazedUntil: 0, collected: 0, depositing: false,
     };
@@ -206,7 +202,6 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
       index,
       enemyBases[Math.min(index, enemyBases.length - 1)],
       initialVisuals.enemyFrames[index % initialVisuals.enemyFrames.length],
-      Boolean(initialVisuals.preserveAspectRatio),
       initialVisuals.cloudTextures
         ? Boolean(initialVisuals.cloudTextures[index])
         : !Boolean(initialVisuals.hideCloud),
@@ -222,11 +217,10 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
   }
 
   function updateVisuals(visuals: EnemyVisualSet) {
-    const preserveAspectRatio = Boolean(visuals.preserveAspectRatio);
     for (let i = 0; i < enemies.length; i += 1) {
       const enemy = enemies[i];
       enemy.art.texture = visuals.enemyFrames[i % visuals.enemyFrames.length];
-      setEnemyArtSize(enemy.art, preserveAspectRatio);
+      setEnemyArtSize(enemy.art);
       if (visuals.cloudTextures) {
         const cloudTexture = visuals.cloudTextures[i] ?? deps.playerCloudTexture;
         enemy.cloud.texture = cloudTexture;
@@ -590,13 +584,17 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     for (const base of enemyBases) base.visible = false;
   }
 
-  function resetForScene(layout = deps.getRivalLayout?.() ?? rivalLayout) {
-    clear();
+  function refreshVisuals() {
     updateVisuals(deps.getRivalVisuals?.() ?? {
       enemyFrames: deps.enemyFrames,
       enemyNestFrames: deps.enemyNestFrames,
       nestSize: legacyNestArtSize,
     });
+  }
+
+  function resetForScene(layout = deps.getRivalLayout?.() ?? rivalLayout) {
+    clear();
+    refreshVisuals();
     for (let i = 0; i < enemyBases.length; i += 1) {
       const position = layout.bases[i] ?? layout.bases[layout.bases.length - 1];
       if (!position) continue;
@@ -623,6 +621,7 @@ export function createEnemySystem(deps: EnemySystemDependencies) {
     enemies,
     enemyBases,
     nestSprites,
+    refreshVisuals,
     updateVisibility,
     updateAI,
     canChase,
