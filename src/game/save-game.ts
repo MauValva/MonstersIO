@@ -1,5 +1,5 @@
 import { BASE_PLAYER_SPEED } from "../config/game-config";
-import type { LevelId } from "../levels/level-types";
+import { REGISTERED_WORLD_IDS, type LevelId } from "../levels/level-types";
 import type { ProgressionState } from "../systems/progression/progression-system";
 
 const SAVE_KEY = "monster-io-pixi.save.v1";
@@ -27,7 +27,7 @@ export type GameSaveState = {
 };
 
 function isLevelId(value: unknown): value is LevelId {
-  return value === "grass-world" || value === "water-world";
+  return REGISTERED_WORLD_IDS.some((id) => id === value);
 }
 
 function finite(value: unknown, fallback = 0) {

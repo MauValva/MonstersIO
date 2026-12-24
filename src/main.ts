@@ -3,20 +3,11 @@ import { poki } from "./platform/poki";
 import { GAME_ASSETS, PLAYER_CREATURE_EVOLUTIONS } from "./assets";
 import { createSceneAssetRegistry } from "./assets/scene-asset-registry";
 import { SHARED_ASSET_MANIFEST } from "./assets/shared-assets";
-import { GRASS_WORLD_ASSET_MANIFEST } from "./levels/grass/grass-assets";
-import { WATER_WORLD_ASSET_MANIFEST } from "./levels/water/water-assets";
 import { gridTextures } from "./art-textures";
 import { createUpgradeAssetLoader } from "./upgrade-assets";
 import { createLevelManager } from "./levels/level-manager";
 import { getPlayerCreature } from "./config/world-creatures";
-import type { LevelId } from "./levels/level-types";
-import { createGrassWorldLevel } from "./levels/grass/grass-level";
-import {
-  createWaterWorldLevel,
-  WATER_NEST_SIZE,
-  WATER_PORTAL_SIZE,
-  WATER_SHADOW_STYLE,
-} from "./levels/water/water-level";
+import { REGISTERED_WORLD_IDS, type LevelId } from "./levels/level-types";
 import { createSceneRuntime } from "./levels/scene-runtime";
 import { createGameSession } from "./game/game-session";
 import { createSceneEventBus, type SceneContext } from "./game/scene-context";
@@ -24,7 +15,10 @@ import { loadGameSave, normalizeWorldSave, saveGameState } from "./game/save-gam
 import { createMilestoneTracker, inferMilestones } from "./game/milestones";
 import {
   CAMPAIGN_CONFIG,
-  START_IN_WATER_WORLD,
+  DEFAULT_ASSET_WORLD,
+  DEFAULT_PLAYER_CLOUD,
+  TEST_INITIAL_WORLD,
+  WORLD_LEVELS,
 } from "./config/campaign-config";
 import { CampaignManager } from "./campaign/campaign-manager";
 import {
@@ -71,7 +65,6 @@ import {
   STAGES,
   UPGRADE_CONFIG,
   WORLD,
-  getStageVisualScale,
 } from "./config/game-config";
 import { RIVAL_SETTINGS, RIVAL_STAGES } from "./config/rival-stages";
 import {
@@ -93,11 +86,7 @@ import {
 } from "./systems/guidance/guide-target";
 import { findFreePlace } from "./systems/guidance/free-place";
 import { DirectionalArrowTrail } from "./systems/guidance/directional-arrow-trail";
-import {
-  GRASS_WORLD_TUTORIAL_CONFIG,
-  WATER_WORLD_TUTORIAL_CONFIG,
-  type TutorialTarget,
-} from "./config/scene-tutorial-config";
+import type { TutorialTarget } from "./config/scene-tutorial-config";
 import { createActorShadows } from "./world/actor-shadows";
 import {
   createMineWarning,
@@ -128,9 +117,6 @@ import {
   Texture,
   TextureSource,
 } from "pixi.js";
-
-/** In world units. */
-const GRASS_PORTAL_WIDTH = 300;
 
 const app = new Application();
 async function bootstrap() {
@@ -186,20 +172,16 @@ async function bootstrap() {
 
   const savedGame = loadGameSave();
   const assetRegistry = createSceneAssetRegistry();
-  const waterManifestLoad = { pending: false, retryAfter: 0 };
+  const worldManifestLoads = new Map<LevelId, { pending: boolean; retryAfter: number }>();
+  const defaultWorld = WORLD_LEVELS[DEFAULT_ASSET_WORLD].data;
+  const initialWorldId = savedGame?.activeWorld ?? TEST_INITIAL_WORLD ?? CAMPAIGN_CONFIG.worldOrder[0];
+  const initialWorld = WORLD_LEVELS[initialWorldId].data;
   await assetRegistry.loadManifests([
     SHARED_ASSET_MANIFEST,
-    GRASS_WORLD_ASSET_MANIFEST,
-    ...(savedGame?.activeWorld === "water-world" || (!savedGame && START_IN_WATER_WORLD)
-      ? [WATER_WORLD_ASSET_MANIFEST] : []),
+    defaultWorld.manifest,
+    ...(initialWorldId === DEFAULT_ASSET_WORLD ? [] : [initialWorld.manifest]),
   ]);
-  const grassWorldPlayerNestTexture = assetRegistry.get("grassWorldPlayerNest");
-  const grassWorldPortalTexture = assetRegistry.get("grassWorldPortal");
-  const grassWorldEnemyBatTexture = assetRegistry.get("grassWorldEnemyBat");
-  const grassWorldEnemyRedTexture = assetRegistry.get("grassWorldEnemyRed");
-  const grassWorldEnemyNest01Texture = assetRegistry.get("grassWorldEnemyNest01");
-  const grassWorldEnemyNest02Texture = assetRegistry.get("grassWorldEnemyNest02");
-  const grassWorldCloudTexture = assetRegistry.get("grassWorldCloud");
+  const playerCloudTexture = assetRegistry.get(DEFAULT_PLAYER_CLOUD);
   function createPlayerFallback(image: Texture) {
     // Each idle fallback is authored at 2x and displayed at the creature's 1x size.
     image.source.resolution = 2;
@@ -209,26 +191,22 @@ async function bootstrap() {
     });
   }
 
-  const playerEvolutionTexture = createPlayerFallback(assetRegistry.get("playerEvolutionTexture"));
-  let waterPlayerFallback: Texture | undefined;
+  const playerEvolutionTexture = createPlayerFallback(assetRegistry.get(defaultWorld.playerFallback));
+  const playerFallbacks = new Map<LevelId, Texture>([[DEFAULT_ASSET_WORLD, playerEvolutionTexture]]);
   function getPlayerFallback() {
-    if (levelManager.activeId !== "water-world") return playerEvolutionTexture;
-    return waterPlayerFallback ??= createPlayerFallback(assetRegistry.get("waterWorldPlayerFallback"));
+    const { id } = getActiveLevel();
+    let texture = playerFallbacks.get(id);
+    if (!texture) {
+      texture = createPlayerFallback(assetRegistry.get(getActiveWorld().playerFallback));
+      playerFallbacks.set(id, texture);
+    }
+    return texture;
   }
 
   const eggTexture = assetRegistry.get("eggTexture");
   const hudTexture = assetRegistry.get("hudTexture");
   const featuresTexture = assetRegistry.get("featuresTexture");
   const evolutionUiTexture = assetRegistry.get("evolutionUiTexture");
-  const getWaterWorldEnemyFrames = () => [
-    assetRegistry.get("waterWorldEnemyOctopus"),
-    assetRegistry.get("waterWorldEnemyShark"),
-  ];
-  const getWaterWorldEnemyNestFrames = () => [
-    assetRegistry.get("waterWorldEnemyNest01"),
-    assetRegistry.get("waterWorldEnemyNest02"),
-  ];
-  const getWaterWorldEnemyCloudTexture = () => assetRegistry.get("waterWorldEnemyCloud");
   const restoredWorld = savedGame ? normalizeWorldSave(savedGame.worlds[savedGame.activeWorld]) : null;
   const milestones = createMilestoneTracker(
     savedGame?.milestones ??
@@ -260,11 +238,14 @@ async function bootstrap() {
       },
     },
   };
-  const grassLevel = createGrassWorldLevel(sceneContext, assetRegistry);
-  // Bottom fraction of the nest preview box where each stage's feet sit.
-  const grassPreviewGroundFractions = [
-    0.004, 0.007, 0, 0.004, 0.022, 0.007, 0.007, 0, 0.015, 0.002,
-  ];
+  const levels = new Map(REGISTERED_WORLD_IDS.map((id) =>
+    [id, WORLD_LEVELS[id].createLevel(sceneContext, assetRegistry)] as const));
+  function getLevel(id: LevelId) {
+    const level = levels.get(id);
+    if (!level) throw new Error(`World not registered: ${id}`);
+    return level;
+  }
+  const defaultLevel = getLevel(DEFAULT_ASSET_WORLD);
   // These markers sit halfway along the route from the player's Nest toward
   // the rival Nests. They are introduced together with the upgrade station.
   const eggMineMarkers = new Container();
@@ -290,8 +271,8 @@ async function bootstrap() {
     });
   }
   eggMineMarkers.visible = false;
-  const waterWorldCounter = new Text({
-    text: "1/10",
+  const worldSignCounter = new Text({
+    text: `1/${initialWorld.sign.evolutionCount}`,
     style: new TextStyle({
       fontFamily: "Arial",
       fontSize: 19,
@@ -299,32 +280,17 @@ async function bootstrap() {
       fill: 0x050505,
     }),
   });
-  waterWorldCounter.anchor.set(0.5);
-  const worldSign = createWorldSign(waterWorldCounter, { x: 3100, y: 4085 });
-  const waterLevel = createWaterWorldLevel(sceneContext, assetRegistry);
-  const campaignManager = new CampaignManager(session, CAMPAIGN_CONFIG, [
-      grassLevel.id,
-      waterLevel.id,
-    ]);
-  const levelManager = createLevelManager(
-    [grassLevel, waterLevel],
-    savedGame?.activeWorld ?? (START_IN_WATER_WORLD
-      ? waterLevel.id
-      : campaignManager.getInitialWorldId()),
-  );
+  worldSignCounter.anchor.set(0.5);
+  const worldSign = createWorldSign(worldSignCounter, { x: 3100, y: 4085 });
+  const campaignManager = new CampaignManager(session, CAMPAIGN_CONFIG, REGISTERED_WORLD_IDS);
+  const levelManager = createLevelManager([...levels.values()], initialWorldId);
   await levelManager.active?.loadScenery?.().catch((error: unknown) =>
     console.error("Initial scenery failed to load", error));
-  const getActiveLevelDesign = () =>
-    levelManager.active?.design ?? grassLevel.design;
-  const grassWorldLayer = grassLevel.root;
-  const { obstacles, bushes } = grassLevel;
-  const waterObstacles = waterLevel.obstacles;
-  const waterBushes = waterLevel.bushes;
-  const getActiveBushes = () =>
-    levelManager.activeId === "water-world" ? waterBushes : bushes;
+  const getActiveLevel = () => getLevel(levelManager.activeId ?? DEFAULT_ASSET_WORLD);
+  const getActiveLevelDesign = () => getActiveLevel().design;
+  const getActiveWorld = () => WORLD_LEVELS[getActiveLevel().id].data;
+  const getActiveBushes = () => getActiveLevel().bushes;
   world.addChild(levelLayers, worldSign.node, eggMineMarkers);
-  const enemyFrames = [grassWorldEnemyRedTexture, grassWorldEnemyBatTexture];
-  const enemyNestFrames = [grassWorldEnemyNest01Texture, grassWorldEnemyNest02Texture];
   // Geometry-only source: no bitmap download/upload. The whole panel stays
   // hidden until every frame and the station art have been bound atomically.
   const upgradeUiPlaceholder = new TextureSource({ width: 1983, height: 793 });
@@ -433,7 +399,7 @@ async function bootstrap() {
   // The nest is the safe home at the southern edge of the world. Exploration
   // naturally opens upward from here through the upgrade station.
   base.position.copyFrom(getActiveLevelDesign().nest.position);
-  const nestSprite = new Sprite(grassWorldPlayerNestTexture);
+  const nestSprite = new Sprite(assetRegistry.get(defaultWorld.nest.texture));
   nestSprite.anchor.set(0.5);
   nestSprite.position.set(0, 0);
   nestSprite.scale.set(1 / IMAGE_SCALE);
@@ -551,7 +517,7 @@ async function bootstrap() {
   let evolution3FugitiveTriggered = false;
   // When the first fugitive may run, once the upgrade station has opened.
   let firstFugitiveDueAt: number | null = null;
-  let grassLevel8FugitivesTriggered = false;
+  let lateFugitiveBatchTriggered = false;
   let firstGoldMineSpawned = false;
   let eggMineMarkersRetired = false;
   let eggMineMarkersDismissed = false;
@@ -574,15 +540,15 @@ async function bootstrap() {
   );
   let restoreSavedSession = Boolean(restoredWorld);
   const powerUpManager = createPowerUpManager();
-  const getWaterWorldEvolutionNumber = () =>
-    Math.min(
-      PLAYER_CREATURE_EVOLUTIONS,
-      Math.max(1, progression.localEvolutionLevel + 1),
-    );
+  function refreshWorldSignCounter() {
+    const { evolutionCount } = getActiveWorld().sign;
+    const evolution = Math.min(evolutionCount, Math.max(1, progression.localEvolutionLevel + 1));
+    worldSignCounter.text = `${evolution}/${evolutionCount}`;
+  }
   const playerSystem = createPlayerSystem({
     world,
     getFallbackTexture: getPlayerFallback,
-    cloudTexture: grassWorldCloudTexture,
+    cloudTexture: playerCloudTexture,
     getStageIndex: () => progression.stageIndex,
     getVisualScale: () => progression.visualScale,
     getWorld: () => levelManager.activeId,
@@ -986,27 +952,28 @@ async function bootstrap() {
   let tutorialEgg: Container | null = null;
   let tutorialEggsCollected = 0;
   let guideEgg: Container | null = null;
-  let hideTutorialBush: (typeof bushes)[number] | null = null;
+  let hideTutorialBush: (typeof defaultLevel.bushes)[number] | null = null;
   let nestPulseElapsed = 0;
   let nestPulseStrength = 0;
   const getCurrentVisualScale = () => progression.visualScale;
   const getCurrentEggVisualScale = () =>
-    levelManager.activeId === "water-world"
-      ? getStageVisualScale(progression.stageIndex)
-      : getCurrentVisualScale();
-  const isLateWaterEvolution = () =>
-    levelManager.activeId === "water-world" && progression.stageIndex >= 6;
+    getActiveWorld().eggVisualScale?.(progression.stageIndex) ?? getCurrentVisualScale();
+  function getLateEggSpawn() {
+    const lateSpawn = getActiveWorld().lateEggSpawn;
+    return lateSpawn && progression.stageIndex >= lateSpawn.fromStageIndex ? lateSpawn : undefined;
+  }
   const getActiveEggSpawnZones = () => {
     const zones = getActiveLevelDesign().eggs.spawnZones;
-    if (!isLateWaterEvolution()) return zones;
+    const lateSpawn = getLateEggSpawn();
+    if (!lateSpawn) return zones;
     return zones.map((zone) =>
-      zone.name === "WATER_MC_NEST"
+      zone.name === lateSpawn.unchangedZone
         ? zone
-        : { ...zone, target: zone.target + 2 },
+        : { ...zone, target: zone.target + lateSpawn.extraPerZone },
     );
   };
   const getActiveEggTarget = () =>
-    EGG_SPAWN_CONFIG.activeTarget + (isLateWaterEvolution() ? 16 : 0);
+    EGG_SPAWN_CONFIG.activeTarget + (getLateEggSpawn()?.extraEggs ?? 0);
   const getCarriedEggScale = () =>
     0.67 * Math.min(1.18, 1 + (getCurrentEggVisualScale() - 1) * 0.38);
   const getCarriedEggGap = () => Math.max(10, 60 * getCurrentEggVisualScale());
@@ -1068,7 +1035,6 @@ async function bootstrap() {
     getCarriedEggGap,
     getSpawnZones: getActiveEggSpawnZones,
     getActiveTarget: getActiveEggTarget,
-    getWaterWorldActive: () => levelManager.activeId === "water-world",
     onCarriedEggsDropped: (remaining) => {
       carried = remaining;
       updateUI();
@@ -1449,7 +1415,8 @@ async function bootstrap() {
     )
       return false;
     if (
-      bushes.some((bush) => {
+      // Opportunity placement historically uses the default world's cover geometry.
+      defaultLevel.bushes.some((bush) => {
         const normalizedX = (position.x - bush.x) / (bush.width * 0.5);
         const normalizedY =
           (position.y - (bush.y - bush.height * 0.44)) / (bush.height * 0.5);
@@ -1972,7 +1939,7 @@ async function bootstrap() {
     fugitiveSystem.clear();
     evolution3FugitiveTriggered = false;
     firstFugitiveDueAt = null;
-    grassLevel8FugitivesTriggered = false;
+    lateFugitiveBatchTriggered = false;
     initialPowerUpsSpawned = false;
     spawnInitialPowerUps();
   }
@@ -2222,7 +2189,7 @@ async function bootstrap() {
 
   function getInitialFugitivePosition(): Point {
     const design = getActiveLevelDesign();
-    if (levelManager.activeId !== "water-world") {
+    if (!getActiveWorld().firstFugitiveFromRegions) {
       return {
         x: Math.max(
           PLAYABLE_BOUNDS.left + 120,
@@ -2255,7 +2222,7 @@ async function bootstrap() {
     );
   }
 
-  function getGrassLevel8FugitivePositions(): Point[] {
+  function getFugitiveBatchPositions(): Point[] {
     const nestRegion = getLogicalRegion(getActiveLevelDesign().nest.position);
     const regions = ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR"] as const;
     return regions
@@ -2340,9 +2307,9 @@ async function bootstrap() {
     world,
     eggLayer,
     eggSystem,
-    enemyFrames,
-    enemyNestFrames,
-    playerCloudTexture: grassWorldCloudTexture,
+    enemyFrames: defaultWorld.rivalVisuals.enemyFrames.map(assetRegistry.get),
+    enemyNestFrames: defaultWorld.rivalVisuals.enemyNestFrames.map(assetRegistry.get),
+    playerCloudTexture,
     label,
     getPlayerPosition: () => player.position,
     getTime: () => time,
@@ -2408,23 +2375,15 @@ async function bootstrap() {
       carried = count;
     },
     getRivalLayout: () => getActiveLevelDesign().rivals,
-    getRivalVisuals: () =>
-      levelManager.activeId === "water-world"
-        ? {
-            enemyFrames: getWaterWorldEnemyFrames(),
-            enemyNestFrames: getWaterWorldEnemyNestFrames(),
-            preserveAspectRatio: true,
-            nestSize: 265,
-            hideCloud: true,
-            cloudTextures: [null, getWaterWorldEnemyCloudTexture()],
-          }
-        : {
-            enemyFrames,
-            enemyNestFrames,
-            preserveAspectRatio: false,
-            nestSize: 265,
-            hideCloud: false,
-          },
+    getRivalVisuals: () => {
+      const { enemyFrames, enemyNestFrames, cloudTextures, ...style } = getActiveWorld().rivalVisuals;
+      return {
+        ...style,
+        enemyFrames: enemyFrames.map(assetRegistry.get),
+        enemyNestFrames: enemyNestFrames.map(assetRegistry.get),
+        cloudTextures: cloudTextures?.map((id) => id === null ? null : assetRegistry.get(id)),
+      };
+    },
     onPlayerRobbed: (enemy) => {
       thief = enemy;
       milestones.reach("tutorial:first-robbery");
@@ -2469,29 +2428,22 @@ async function bootstrap() {
   // A vegetação fica na frente dos personagens e dos ovos no mapa.
   // Rival nests belong above the ground, but behind eggs, characters and
   // vegetation. They must not visually cover the gameplay actors.
-  // Grass vegetation now lives inside the Grass World layer. Keep the layer
-  // itself above gameplay actors when adjusting the shared world ordering.
   // The level terrain is always the backmost world layer. Keeping this
   // container at index 0 prevents later enemy/mine ordering from covering
-  // the player and other gameplay entities when Water World is activated.
+  // the player and other gameplay entities when the next world is activated.
   world.setChildIndex(levelLayers, 0);
   const obstacleLayerIndex = 1;
   for (const enemyBase of enemySystem.enemyBases) {
     world.setChildIndex(enemyBase, obstacleLayerIndex);
   }
-  // Keep the Grass World layer behind gameplay actors: it contains both the
-  // floor and vegetation, so moving the whole layer to the top would let the
-  // opaque ground cover the player, nests and other world entities.
   // Keep the Gold Mine above the ground, but below vegetation and gameplay actors.
   world.setChildIndex(goldMineLayer, obstacleLayerIndex);
   world.addChildAt(actorShadows.layer, obstacleLayerIndex);
   // Bushes are foreground cover and must render above gameplay actors.
-  world.setChildIndex(obstacles, world.children.length - 1);
-  world.setChildIndex(waterObstacles, world.children.length - 1);
+  for (const level of levels.values()) world.setChildIndex(level.obstacles, world.children.length - 1);
   function refreshProgressionVisuals() {
     const progressionScale = getCurrentVisualScale();
-    grassLevel.refreshVisualScale(progressionScale);
-    waterLevel.refreshVisualScale(progressionScale);
+    for (const level of levels.values()) level.refreshVisualScale(progressionScale);
     eggSystem.refreshScales();
     enemySystem.refreshVisualScales(progressionScale);
   }
@@ -2514,14 +2466,11 @@ async function bootstrap() {
   redrawPlayer();
 
   function getBushCover(point: Point) {
-    return levelManager.activeId === "water-world"
-      ? waterLevel.getCover(point)
-      : grassLevel.getCover(point);
+    return getActiveLevel().getCover(point);
   }
 
   function updateBushHideFeedback(hidden: boolean) {
-    const level = levelManager.activeId === "water-world" ? waterLevel : grassLevel;
-    level.setHideFeedback(player.position, hidden);
+    getActiveLevel().setHideFeedback(player.position, hidden);
   }
 
   function animateCarriedEggsForBush(hiding: boolean) {
@@ -2566,9 +2515,10 @@ async function bootstrap() {
       portal: progression.isPortalActive,
     };
     const stages = progression.stages;
-    const waterWorldActive = levelManager.activeId === "water-world";
-    const isPortalPreview = !waterWorldActive && progression.isPortalActive;
-    if (isPortalPreview) preloadWaterWorld();
+    const { portal, nest } = getActiveWorld();
+    const portalPreviewWidth = progression.isPortalActive ? portal.nestPreviewWidth : undefined;
+    const isPortalPreview = portalPreviewWidth !== undefined;
+    if (isPortalPreview) preloadNextWorld();
     const nextIndex = isPortalPreview
       ? stages.length
       : Math.min(progression.stageIndex + 1, stages.length - 1);
@@ -2582,7 +2532,8 @@ async function bootstrap() {
     const creaturePose = !isPortalPreview && nextIndex > progression.stageIndex
       ? getEvolutionCreaturePose(nextIndex)
       : undefined;
-    const previewTexture = creaturePose ?? (isPortalPreview ? grassWorldPortalTexture : getPlayerFallback());
+    const previewTexture = creaturePose ??
+      (isPortalPreview ? assetRegistry.get(portal.texture) : getPlayerFallback());
     const threshold = nextStage.threshold;
     const previousThreshold = isPortalPreview
       ? stages[stages.length - 1].threshold
@@ -2623,15 +2574,11 @@ async function bootstrap() {
     if (isPortalPreview) {
       // The portal takes the place of the nest.
       basePreviewEvolution.position.set(0, -basePreview.y);
-      basePreviewEvolution.width = GRASS_PORTAL_WIDTH;
-      basePreviewEvolution.height = GRASS_PORTAL_WIDTH * (previewTexture.height / previewTexture.width);
+      basePreviewEvolution.width = portalPreviewWidth;
+      basePreviewEvolution.height = portalPreviewWidth * (previewTexture.height / previewTexture.width);
     } else {
       // Align the visible bottom of the pose to the inside of the nest's front lip.
-      const groundIndex = Math.min(nextIndex, grassPreviewGroundFractions.length - 1);
-      const grassOffset = [3, 4, 5].includes(nextIndex) ? 12 : 0;
-      const groundY = waterWorldActive
-        ? 34 - basePreview.y
-        : -150 + grassOffset + 226 * nextStage.scale * (0.5 - grassPreviewGroundFractions[groundIndex]);
+      const groundY = nest.previewGroundY(nextIndex, nextStage.scale, basePreview.y);
       basePreviewEvolution.width = previewTexture.width;
       basePreviewEvolution.height = previewTexture.height;
       basePreviewEvolution.position.set(0, groundY - previewTexture.height / 2);
@@ -3183,18 +3130,14 @@ async function bootstrap() {
   resizeBootCover();
   window.addEventListener("resize", resizeBootCover);
 
-  const grassTutorialSystem = createTutorialSystem({
-    context: sceneContext,
-    config: GRASS_WORLD_TUTORIAL_CONFIG,
-  });
-  const waterTutorialSystem = createTutorialSystem({
-    context: sceneContext,
-    config: WATER_WORLD_TUTORIAL_CONFIG,
-  });
-  const getActiveTutorialSystem = () =>
-    levelManager.activeId === "water-world"
-      ? waterTutorialSystem
-      : grassTutorialSystem;
+  const tutorials = new Map(REGISTERED_WORLD_IDS.map((id) =>
+    [id, createTutorialSystem({ context: sceneContext, config: WORLD_LEVELS[id].data.tutorial })] as const));
+  function getTutorial(id: LevelId) {
+    const tutorial = tutorials.get(id);
+    if (!tutorial) throw new Error(`Tutorial not registered: ${id}`);
+    return tutorial;
+  }
+  const getActiveTutorialSystem = () => getTutorial(getActiveLevel().id);
   const getActiveTutorialTarget = () => getActiveTutorialSystem().activeTarget;
   let tutorialEnemy: (typeof enemies)[number] | null = null;
   let thief: (typeof enemies)[number] | null = null;
@@ -3206,7 +3149,7 @@ async function bootstrap() {
   };
 
   const getNearestBush = () =>
-    (levelManager.activeId === "water-world" ? waterLevel : grassLevel).getNearestBush(player.position);
+    getActiveLevel().getNearestBush(player.position);
 
   function getNearLevelUpState() {
     const carriedForProgress = depositing ? 0 : carried;
@@ -3779,7 +3722,7 @@ async function bootstrap() {
     if (event.code === "KeyE") {
       // QA shortcut: play the same portal transition used by the game and
       // activate the next level only when the portal reveal reaches its cue.
-      if (!event.repeat) startWaterWorldTransition();
+      if (!event.repeat) startWorldTransition();
       return;
     }
     if (event.code === "Digit1") {
@@ -4379,17 +4322,12 @@ async function bootstrap() {
     index: number,
     usePose: boolean,
   ) {
-    const waterWorldActive = levelManager.activeId === "water-world";
-    const localEvolutionCount = progression.stages.length;
-    const isPortal = index === localEvolutionCount;
+    const { portal } = getActiveWorld();
+    const isPortal = index === progression.stages.length;
     const pose = usePose ? getEvolutionCreaturePose(index) : undefined;
-    sprite.texture = pose ?? (isPortal
-      ? waterWorldActive
-        ? assetRegistry.get("waterWorldPortal")
-        : grassWorldPortalTexture
-      : getPlayerFallback());
+    sprite.texture = pose ?? (isPortal ? assetRegistry.get(portal.texture) : getPlayerFallback());
     sprite.scale.set(1);
-    if (isPortal && waterWorldActive) sprite.setSize(WATER_PORTAL_SIZE.width, WATER_PORTAL_SIZE.height);
+    if (isPortal && portal.size) sprite.setSize(portal.size.width, portal.size.height);
     sprite.position.set(0, evolutionLayout?.monsterY ?? 0);
   }
 
@@ -4517,21 +4455,31 @@ async function bootstrap() {
     }
   }
 
-  function preloadWaterWorld() {
-    if (assetRegistry.isLoaded(WATER_WORLD_ASSET_MANIFEST) ||
-        waterManifestLoad.pending || performance.now() < waterManifestLoad.retryAfter) return;
-    playerSystem.preloadCreature("water-world");
-    waterLevel.preloadScenery();
-    waterManifestLoad.pending = true;
-    assetRegistry.loadManifest(WATER_WORLD_ASSET_MANIFEST).catch((error: unknown) => {
-      console.error("Water world preload failed; will retry", error);
-      waterManifestLoad.retryAfter = performance.now() + 1000;
+  function preloadNextWorld() {
+    const id = campaignManager.getNextWorldId();
+    if (id === null) return;
+    const { manifest } = WORLD_LEVELS[id].data;
+    if (assetRegistry.isLoaded(manifest)) return;
+    let load = worldManifestLoads.get(id);
+    if (!load) {
+      load = { pending: false, retryAfter: 0 };
+      worldManifestLoads.set(id, load);
+    }
+    if (load.pending || performance.now() < load.retryAfter) return;
+    playerSystem.preloadCreature(id);
+    getLevel(id).loadScenery().catch((error: unknown) =>
+      console.error(`${id} scenery preload failed`, error));
+    const status = load;
+    status.pending = true;
+    assetRegistry.loadManifest(manifest).catch((error: unknown) => {
+      console.error(`${id} preload failed; will retry`, error);
+      status.retryAfter = performance.now() + 1000;
     }).finally(() => {
-      waterManifestLoad.pending = false;
+      status.pending = false;
     });
   }
 
-  function startWaterWorldTransition() {
+  function startWorldTransition() {
     if (
       evolving ||
       progression.state !== "PORTAL_COMPLETED"
@@ -4673,14 +4621,7 @@ async function bootstrap() {
     evolutionLevel.alpha = 0;
     evolutionLevelPlate.alpha = 0;
     levelAnimationContainer.scale.set(0);
-    const isWaterWorldEvolution =
-      levelManager.activeId === "water-world" &&
-      nextIndex < progression.stages.length;
-    evolutionLevel.text = isNewWorldTransition
-      ? "New World"
-      : isWaterWorldEvolution
-        ? `Level ${nextIndex + 1}`
-        : `Level ${evolutionTarget + 1}`;
+    evolutionLevel.text = isNewWorldTransition ? "New World" : `Level ${evolutionTarget + 1}`;
     const center = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     evolutionStart = center;
     evolutionFx.position.copyFrom(center);
@@ -4691,7 +4632,7 @@ async function bootstrap() {
       // The portal is the only subject of this transition: keep it exactly
       // centered, then let the dedicated timeline below grow and fade it.
       // Keep the portal UI on the current world until the portal reaches the
-      // Water World reveal threshold in the dedicated timeline below.
+      // next-world reveal threshold in the dedicated timeline below.
       camera.visible = true;
       worldSign.node.visible = false;
       base.visible = false;
@@ -4735,16 +4676,16 @@ async function bootstrap() {
       return;
     }
     upgradeStationUnlocked = true;
-    const waterWorldActive = levelManager.activeId === "water-world";
-    if (!waterWorldActive && upgradeTutorialStep === 0) {
+    const { upgradeTutorial } = getActiveWorld();
+    if (upgradeTutorial && upgradeTutorialStep === 0) {
       upgradeTutorialStep = 1;
     }
-    upgradeFtueVisible = !waterWorldActive;
+    upgradeFtueVisible = upgradeTutorial;
     upgradeSpawnElapsed = 0;
     upgradeStation.visible = true;
     upgradeStation.scale.set(0.1);
     upgradeStation.alpha = 0;
-    if (!waterWorldActive && !firstUpgradeCompleted) setTutorialTarget("UPGRADE");
+    if (upgradeTutorial && !firstUpgradeCompleted) setTutorialTarget("UPGRADE");
     upgradeStationArmed = true;
     sessionTelemetry.record(time, "UPGRADE_INTRODUCED", "MEDIUM");
   }
@@ -4761,7 +4702,7 @@ async function bootstrap() {
       const portalScale = 0.55 + 99.45 * portalGrowth;
       const portalIntro = remap(evolutionElapsed, 0.04, 0.72);
       const portalFade = 1 - easeInCubic(remap(evolutionElapsed, 1.16, 1.58));
-      const waterWorldRevealReady = portalScale >= 90;
+      const nextWorldRevealReady = portalScale >= 90;
       evolutionOverlay.alpha = 0.5 * easeInOutSine(remap(evolutionElapsed, 0, 0.3));
       ui.alpha = 1 - 0.7 * easeInOutSine(remap(evolutionElapsed, 0, 0.24));
       monsterAnimationContainer.position.set(0, 0);
@@ -4775,7 +4716,7 @@ async function bootstrap() {
         .clear()
         .ellipse(0, 92, 78 + portalIntro * 54, 17 + portalIntro * 10)
         .stroke({ color: 0xffd44d, alpha: 0.3 + portalIntro * 0.6, width: 3 });
-      if (waterWorldRevealReady && !campaignWorldTransitionActivated) {
+      if (nextWorldRevealReady && !campaignWorldTransitionActivated) {
         campaignWorldTransitionActivated = true;
         camera.visible = true;
         activateNextCampaignWorld();
@@ -4846,8 +4787,6 @@ async function bootstrap() {
       spawnEvolutionChargeParticles(5);
     }
     if (
-      (evolutionTarget !== progression.stages.length ||
-        levelManager.activeId === "water-world") &&
       !evolutionRibbonTriggered &&
       evolutionElapsed >= 1.7
     ) {
@@ -4909,8 +4848,8 @@ async function bootstrap() {
         milestones.reach(`evolution:${worldId}-${evolution}`);
       }
     }
-    waterWorldCounter.text = `${getWaterWorldEvolutionNumber()}/10`;
-    // The portal timeline activates the Water World before this cleanup runs.
+    refreshWorldSignCounter();
+    // The portal timeline activates the next world before this cleanup runs.
     // Detect entry from the transition target itself so gameplay layers are
     // restored after the portal reveal instead of leaving only the terrain.
     if (enteredNextWorld) {
@@ -4956,19 +4895,20 @@ async function bootstrap() {
       firstFugitiveDueAt = time + (fugitiveDesign.firstSpawnDelay ?? 0);
       tryReleaseFirstFugitive();
     }
+    const { fugitiveBatchStageIndex, unlockMineOnEvolution } = getActiveWorld();
     if (
-      levelManager.activeId === "grass-world" &&
-      evolutionTarget >= 7 &&
-      !grassLevel8FugitivesTriggered &&
+      fugitiveBatchStageIndex !== undefined &&
+      evolutionTarget >= fugitiveBatchStageIndex &&
+      !lateFugitiveBatchTriggered &&
       getActiveLevelDesign().fugitive.enabled
     ) {
-      fugitiveSystem.spawnBatch(getGrassLevel8FugitivePositions(), {
+      fugitiveSystem.spawnBatch(getFugitiveBatchPositions(), {
         speedBonus: Math.max(0, upgrades.speed - BASE_PLAYER_SPEED),
       });
-      grassLevel8FugitivesTriggered = true;
+      lateFugitiveBatchTriggered = true;
       sessionTelemetry.record(time, "FUGITIVE_SPAWNED", "MACRO", "GRASS_LEVEL_8");
     }
-    if (levelManager.activeId === "water-world") {
+    if (unlockMineOnEvolution) {
       tryUnlockGoldMineForCurrentRegion();
     }
     updateUI();
@@ -4996,7 +4936,7 @@ async function bootstrap() {
   // Re-assert foreground ordering after all static world effects/layers have
   // been created. Dynamic eggs are inserted below the player and therefore
   // remain covered by vegetation as well.
-  world.setChildIndex(obstacles, world.children.length - 1);
+  world.setChildIndex(defaultLevel.obstacles, world.children.length - 1);
 
   function clearSceneOwnedRuntimeState() {
     // The player, camera, HUD and shared session remain alive. Everything
@@ -5040,7 +4980,7 @@ async function bootstrap() {
     eggRespawnPending = false;
     evolution3FugitiveTriggered = false;
     firstFugitiveDueAt = null;
-    grassLevel8FugitivesTriggered = false;
+    lateFugitiveBatchTriggered = false;
     initialPowerUpsSpawned = false;
     goldMineTargetRegion = null;
     goldMineWaveStrength = 0;
@@ -5063,7 +5003,7 @@ async function bootstrap() {
     EGG: "PICK UP",
   };
 
-  const getBushPosition = (bush: (typeof bushes)[number]): Point => ({
+  const getBushPosition = (bush: (typeof defaultLevel.bushes)[number]): Point => ({
     x: bush.x,
     y: bush.y - bush.height * 0.44,
   });
@@ -5150,15 +5090,15 @@ async function bootstrap() {
     const design = getActiveLevelDesign();
     activeLevelDesignId = design.worldId;
     if (levelManager.active) worldObjects.enter(levelManager.active);
-    const inWaterWorld = design.worldId === "water-world";
-    nestSprite.texture = inWaterWorld ? assetRegistry.get("waterWorldPlayerNest") : grassWorldPlayerNestTexture;
-    if (inWaterWorld) {
-      nestSprite.setSize(WATER_NEST_SIZE.width, WATER_NEST_SIZE.height);
-      waterWorldCounter.text = `${getWaterWorldEvolutionNumber()}/10`;
+    const { nest, sign, actorShadow } = getActiveWorld();
+    nestSprite.texture = assetRegistry.get(nest.texture);
+    if (nest.size) {
+      nestSprite.setSize(nest.size.width, nest.size.height);
     } else {
       nestSprite.scale.set(1 / IMAGE_SCALE);
     }
-    actorShadows.setStyle(inWaterWorld ? WATER_SHADOW_STYLE : undefined);
+    if (sign.refreshOnEntry) refreshWorldSignCounter();
+    actorShadows.setStyle(actorShadow);
     base.position.copyFrom(design.nest.position);
     // Keep the upgrade station close to the active player's Nest in both worlds.
     upgradeStation.position.set(design.nest.position.x + 300, design.nest.position.y);
@@ -5202,38 +5142,24 @@ async function bootstrap() {
     spawnInitialPowerUps();
   }
 
-  const grassRuntime = createSceneRuntime({
-    sceneId: "grass-world",
-    context: sceneContext,
-    design: grassLevel.design,
-    evolution: getWorldEvolutionConfig("grass-world"),
-    dependencies: {
-      initialize: () => grassTutorialSystem.initialize(),
-      enter: enterSceneRuntime,
-      update: (dt) => grassTutorialSystem.update(dt),
-      pause: () => grassTutorialSystem.pause(),
-      resume: () => grassTutorialSystem.resume(),
-      exit: clearSceneOwnedRuntimeState,
-      dispose: () => grassTutorialSystem.dispose(),
-    },
-  });
-  const waterRuntime = createSceneRuntime({
-    sceneId: "water-world",
-    context: sceneContext,
-    design: waterLevel.design,
-    evolution: getWorldEvolutionConfig("water-world"),
-    dependencies: {
-      initialize: () => waterTutorialSystem.initialize(),
-      enter: enterSceneRuntime,
-      update: (dt) => waterTutorialSystem.update(dt),
-      pause: () => waterTutorialSystem.pause(),
-      resume: () => waterTutorialSystem.resume(),
-      exit: clearSceneOwnedRuntimeState,
-      dispose: () => waterTutorialSystem.dispose(),
-    },
-  });
-  levelManager.attachRuntime("grass-world", grassRuntime);
-  levelManager.attachRuntime("water-world", waterRuntime);
+  for (const [id, level] of levels) {
+    const tutorial = getTutorial(id);
+    levelManager.attachRuntime(id, createSceneRuntime({
+      sceneId: id,
+      context: sceneContext,
+      design: level.design,
+      evolution: getWorldEvolutionConfig(id),
+      dependencies: {
+        initialize: () => tutorial.initialize(),
+        enter: enterSceneRuntime,
+        update: (dt) => tutorial.update(dt),
+        pause: () => tutorial.pause(),
+        resume: () => tutorial.resume(),
+        exit: clearSceneOwnedRuntimeState,
+        dispose: () => tutorial.dispose(),
+      },
+    }));
+  }
 
   function saveProgress() {
     const activeWorld = levelManager.activeId;
@@ -5320,10 +5246,10 @@ async function bootstrap() {
     if (firstGoldMineSpawned && goldMineSnapshot.state === "EXHAUSTED") {
       eggMineMarkersRetired = true;
     }
-    worldSign.setLocked(levelManager.activeId === waterLevel.id ||
+    worldSign.setLocked(getActiveWorld().sign.alwaysLocked ||
       (!progression.isPortalActive && !progression.isPortalCompleted));
     eggMineMarkers.visible =
-      levelManager.activeId === "grass-world" &&
+      getActiveWorld().showMineMarkers &&
       !eggMineMarkersRetired &&
       !eggMineMarkersDismissed &&
       firstFugitiveDueAt === null &&
@@ -5477,7 +5403,7 @@ async function bootstrap() {
       if (!upgradeMenuOpen) {
         upgradeStation.visible = upgradeAvailable;
       }
-      upgradeFtueVisible = upgradeAvailable && levelManager.activeId !== "water-world";
+      upgradeFtueVisible = upgradeAvailable && getActiveWorld().upgradeTutorial;
     }
     if (upgradeFtueVisible) {
       if (upgradeSpawnElapsed >= 0.8) {
@@ -5600,7 +5526,7 @@ async function bootstrap() {
         // Safety net for the normal station flow: the first panel opening
         // always starts the visual tutorial on the left upgrade card.
         if (
-          levelManager.activeId !== "water-world" &&
+          getActiveWorld().upgradeTutorial &&
           upgradeTutorialStep === 0
         ) {
           upgradeTutorialStep = 1;
@@ -5726,11 +5652,10 @@ async function bootstrap() {
         }
       }
     }
-    // Only the first world opens without rivals; the next ones have no tutorial.
-    const isGrassWorld = levelManager.activeId === "grass-world";
+    const { rivalsUnlockStageIndex, openingChase } = getActiveWorld();
     const rivalsActive =
       !progression.isPortalCompleted &&
-      (RIVALS_START_ACTIVE || !isGrassWorld || progression.stageIndex >= 1);
+      (RIVALS_START_ACTIVE || progression.stageIndex >= rivalsUnlockStageIndex);
     if (
       rivalsActive &&
       !firstEnemySeen &&
@@ -5744,10 +5669,8 @@ async function bootstrap() {
       hideTutorialBush = getNearestBush();
     }
     enemySystem.updateVisibility(rivalsActive);
-    // The opening chase is a Grass World introduction only. Water World
-    // starts with its rivals using the regular free-roaming AI.
     const introChasePending =
-      isGrassWorld && rivalsActive && !redIntroChaseCompleted &&
+      openingChase && rivalsActive && !redIntroChaseCompleted &&
       progression.stageIndex + 1 < RIVAL_STAGES.king.unlockEvolution;
     const introChaseActive =
       introChasePending &&
@@ -5985,7 +5908,7 @@ async function bootstrap() {
           evolutionDelayRemaining = DEPOSIT_FEEDBACK.evolutionDelay;
         } else {
           progression.completeEvolution(delivery.unlockedIndex);
-          waterWorldCounter.text = `${getWaterWorldEvolutionNumber()}/10`;
+          refreshWorldSignCounter();
           redrawPlayer();
           redrawBasePreview();
           updateUI();
@@ -5997,10 +5920,10 @@ async function bootstrap() {
     if (!depositing && pendingPortalTransition) {
       evolutionDelayRemaining -= dt;
       const nextWorld = campaignManager.getNextWorldId();
-      const waitingForWater = nextWorld === "water-world" &&
-        !assetRegistry.isLoaded(WATER_WORLD_ASSET_MANIFEST);
-      if (waitingForWater) preloadWaterWorld();
-      if (evolutionDelayRemaining <= 0 && !waitingForWater) {
+      const waitingForNextWorld = nextWorld !== null &&
+        !assetRegistry.isLoaded(WORLD_LEVELS[nextWorld].data.manifest);
+      if (waitingForNextWorld) preloadNextWorld();
+      if (evolutionDelayRemaining <= 0 && !waitingForNextWorld) {
         pendingPortalTransition = false;
         startEvolutionFeedback(progression.stages.length);
       }
@@ -6273,7 +6196,7 @@ async function bootstrap() {
     nestGuidanceWasActive = nestIndicatorActive;
     const useLegacyNestIndicator =
       nestIndicatorActive &&
-      (levelManager.activeId === "water-world" ||
+      (getActiveWorld().legacyNestIndicator ||
         nestGuidanceActivationCount >= 2);
     const targetScreen = indicatorPosition
       ? world.toGlobal(indicatorPosition)

@@ -4,8 +4,51 @@ import type { WorldLevelDesignConfig } from "./world-level-design";
 import type { SceneRuntime } from "./scene-runtime";
 import type { SceneAssetManifest } from "../assets/scene-asset-types";
 import type { WorldObjectArt } from "../world/world-objects";
+import type { FixedShadowStyle } from "../world/world-scenery";
+import type { SceneTutorialConfig } from "../config/scene-tutorial-config";
 
-export type LevelId = "grass-world" | "water-world";
+export const REGISTERED_WORLD_IDS = ["grass-world", "water-world"] as const;
+export type LevelId = (typeof REGISTERED_WORLD_IDS)[number];
+
+type SpriteSize = { width: number; height: number };
+
+export type WorldData = {
+  manifest: SceneAssetManifest;
+  playerFallback: string;
+  rivalVisuals: {
+    enemyFrames: readonly string[];
+    enemyNestFrames: readonly string[];
+    preserveAspectRatio: boolean;
+    nestSize: number;
+    hideCloud: boolean;
+    cloudTextures?: readonly (string | null)[];
+  };
+  nest: {
+    texture: string;
+    size?: SpriteSize;
+    previewGroundY(stageIndex: number, stageScale: number, previewY: number): number;
+  };
+  /** Sizes in world units. Without `nestPreviewWidth`, the nest never previews the portal. */
+  portal: { texture: string; size?: SpriteSize; nestPreviewWidth?: number };
+  actorShadow?: FixedShadowStyle;
+  tutorial: SceneTutorialConfig;
+  sign: { evolutionCount: number; refreshOnEntry: boolean; alwaysLocked: boolean };
+  openingChase: boolean;
+  rivalsUnlockStageIndex: number;
+  upgradeTutorial: boolean;
+  eggVisualScale?(stageIndex: number): number;
+  lateEggSpawn?: {
+    fromStageIndex: number;
+    extraEggs: number;
+    extraPerZone: number;
+    unchangedZone: string;
+  };
+  firstFugitiveFromRegions: boolean;
+  fugitiveBatchStageIndex?: number;
+  showMineMarkers: boolean;
+  unlockMineOnEvolution: boolean;
+  legacyNestIndicator: boolean;
+};
 
 export type Level = {
   id: LevelId;
